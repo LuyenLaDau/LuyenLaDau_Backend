@@ -1,0 +1,12 @@
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\config\AiClientConfig.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\config\SecurityConfig.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\domain\auth\controller\AuthController.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\domain\auth\entity\User.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\domain\auth\repository\UserRepository.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\domain\auth\service\AuthService.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\domain\evaluation\controller\EvaluationController.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\domain\evaluation\service\EvaluationService.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\integration\ai\client\AiDownstreamClient.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\integration\ai\dto\AiEvaluationRequest.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\integration\ai\dto\AiEvaluationResponse.java
+D:\KLTN\Code\LuyenLaDau_Backend\src\main\java\com\luyenladau\LuyenLaDauBackendApplication.java
