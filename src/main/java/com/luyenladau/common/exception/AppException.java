@@ -1,4 +1,4 @@
-package com.luyenladau.exception;
+package com.luyenladau.common.exception;
 
 
 import lombok.Getter;

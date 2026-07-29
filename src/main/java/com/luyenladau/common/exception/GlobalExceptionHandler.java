@@ -1,6 +1,6 @@
-package com.luyenladau.exception;
+package com.luyenladau.common.exception;
 
-import com.luyenladau.dto.resposne.ApiResponse;
+import com.luyenladau.common.dto.resposne.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;

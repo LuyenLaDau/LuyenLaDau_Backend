@@ -1,7 +1,7 @@
 package com.luyenladau.integration.ai.client;
 
-import com.luyenladau.integration.ai.dto.AiEvaluationRequest;
-import com.luyenladau.integration.ai.dto.AiEvaluationResponse;
+import com.luyenladau.common.dto.request.ai.AiEvaluationRequest;
+import com.luyenladau.common.dto.resposne.ai.AiEvaluationResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
