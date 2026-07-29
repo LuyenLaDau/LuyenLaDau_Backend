@@ -1,8 +1,10 @@
 package com.luyenladau.domain.evaluation.service;
 
-import com.luyenladau.integration.ai.client.AiDownstreamClient;
-import com.luyenladau.common.dto.request.ai.AiEvaluationRequest;
-import com.luyenladau.common.dto.resposne.ai.AiEvaluationResponse;
+import com.luyenladau.common.dto.request.ai.ScenarioARequest;
+import com.luyenladau.common.dto.request.ai.ScenarioBRequest;
+import com.luyenladau.common.dto.resposne.ai.ScenarioAResponse;
+import com.luyenladau.common.dto.resposne.ai.ScenarioBResponse;
+import com.luyenladau.integration.ai.client.AiFeginClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -10,10 +12,15 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class EvaluationService {
 
-    private final AiDownstreamClient aiDownstreamClient;
+    private final AiFeginClient aiFeginClient;
 
-    public AiEvaluationResponse processEvaluation(AiEvaluationRequest request) {
-        // Business logic prior to calling AI (e.g. fetching question from DB, validating)
-        return aiDownstreamClient.evaluateCandidateAnswer(request);
+    public ScenarioAResponse processScenarioAEvaluation(ScenarioARequest scenarioARequest) {
+        //business logic for scenario A
+        return aiFeginClient.evaluateScenarioA(scenarioARequest);
+    }
+
+    public ScenarioBResponse processScenarioBEvaluation(ScenarioBRequest scenarioBRequest) {
+        //business logic for scenario B
+        return aiFeginClient.evaluateScenarioB(scenarioBRequest);
     }
 }

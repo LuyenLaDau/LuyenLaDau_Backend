@@ -1,22 +1,36 @@
-7-package com.luyenladau.domain.evaluation.controller;
+package com.luyenladau.domain.evaluation.controller;
 
+import com.luyenladau.common.dto.request.ai.ScenarioARequest;
+import com.luyenladau.common.dto.request.ai.ScenarioBRequest;
+import com.luyenladau.common.dto.resposne.ApiResponse;
+import com.luyenladau.common.dto.resposne.ai.ScenarioAResponse;
+import com.luyenladau.common.dto.resposne.ai.ScenarioBResponse;
 import com.luyenladau.domain.evaluation.service.EvaluationService;
-import com.luyenladau.common.dto.request.ai.AiEvaluationRequest;
-import com.luyenladau.common.dto.resposne.ai.AiEvaluationResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/evaluations")
 @RequiredArgsConstructor
+@RequestMapping("evaluations")
 public class EvaluationController {
 
     private final EvaluationService evaluationService;
 
-    @PostMapping("/submit")
-    public ResponseEntity<AiEvaluationResponse> submitCandidateAnswer(@RequestBody AiEvaluationRequest request) {
-        AiEvaluationResponse response = evaluationService.processEvaluation(request);
-        return ResponseEntity.ok(response);
+    @PostMapping("/scenario-a")
+    public ApiResponse<ScenarioAResponse> evaluateScenarioA(@RequestBody ScenarioARequest scenarioARequest){
+        ScenarioAResponse response = evaluationService.processScenarioAEvaluation(
+                scenarioARequest);
+        return ApiResponse.<ScenarioAResponse>builder().result(response).build();
     }
+
+    @PostMapping("/scenario-b")
+    public ApiResponse<ScenarioBResponse> evaluateScenarioB(@RequestBody ScenarioBRequest scenarioBRequest){
+        ScenarioBResponse response = evaluationService.processScenarioBEvaluation(scenarioBRequest);
+
+        return ApiResponse.<ScenarioBResponse>builder().result(response).build();
+    }
+
 }
