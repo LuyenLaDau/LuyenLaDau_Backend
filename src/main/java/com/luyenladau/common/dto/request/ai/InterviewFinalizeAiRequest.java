@@ -1,0 +1,21 @@
+package com.luyenladau.common.dto.request.ai;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InterviewFinalizeAiRequest {
+    private String persona;
+
+    @JsonProperty("target_role")
+    private String targetRole;
+
+    private List<TurnMessageDto> history;
+}

@@ -1,0 +1,25 @@
+package com.luyenladau.common.dto.resposne.interview;
+
+import com.luyenladau.domain.interview.enums.SessionStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InterviewSessionDetailResponse {
+    private UUID sessionId;
+    private UUID userId;
+    private String personaCode;
+    private String personaName;
+    private SessionStatus status;
+    private Instant startedAt;
+    private Instant endedAt;
+    private List<SessionMessageResponse> messages;
+}

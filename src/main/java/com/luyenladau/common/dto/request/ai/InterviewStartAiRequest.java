@@ -1,0 +1,24 @@
+package com.luyenladau.common.dto.request.ai;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InterviewStartAiRequest {
+    private String persona;
+
+    @JsonProperty("target_role")
+    private String targetRole;
+
+    @JsonProperty("job_description")
+    private String jobDescription;
+
+    @JsonProperty("cv_summary")
+    private String cvSummary;
+}
