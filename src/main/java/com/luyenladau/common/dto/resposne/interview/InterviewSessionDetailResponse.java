@@ -1,5 +1,6 @@
 package com.luyenladau.common.dto.resposne.interview;
 
+import com.luyenladau.domain.interview.enums.SeniorityLevel;
 import com.luyenladau.domain.interview.enums.SessionStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,6 +19,8 @@ public class InterviewSessionDetailResponse {
     private UUID userId;
     private String personaCode;
     private String personaName;
+    private String targetRole;
+    private SeniorityLevel seniorityLevel;
     private SessionStatus status;
     private Instant startedAt;
     private Instant endedAt;

@@ -17,6 +17,7 @@ import com.luyenladau.domain.interview.entity.Persona;
 import com.luyenladau.domain.interview.entity.SessionFeedback;
 import com.luyenladau.domain.interview.entity.SessionMessage;
 import com.luyenladau.domain.interview.enums.MessageSender;
+import com.luyenladau.domain.interview.enums.SeniorityLevel;
 import com.luyenladau.domain.interview.enums.SessionStatus;
 import com.luyenladau.domain.interview.repository.InterviewSessionRepository;
 import com.luyenladau.domain.interview.repository.PersonaRepository;
@@ -49,18 +50,23 @@ public class InterviewService {
     public InterviewSessionDetailResponse startSession(StartInterviewSessionRequest request) {
         String personaCode = request.getPersonaCode() != null ? request.getPersonaCode() : "STRICT_TECH_LEAD";
         Persona persona = personaRepository.findByCode(personaCode)
-                .orElseGet(() -> Persona.builder()
+                .orElseGet(() -> personaRepository.save(Persona.builder()
                         .code(personaCode)
-                        .name("Strict Tech Lead")
+                        .name(personaCode.replace("_", " "))
                         .description("Default Persona")
-                        .systemPrompt("Default prompt")
-                        .build());
+                        .systemPrompt("Default system prompt")
+                        .build()));
+
+        String targetRole = request.getTargetRole() != null ? request.getTargetRole() : "Backend Software Engineer";
+        SeniorityLevel seniorityLevel = request.getSeniorityLevel() != null ? request.getSeniorityLevel() : SeniorityLevel.JUNIOR;
 
         InterviewSession session = InterviewSession.builder()
                 .userId(request.getUserId() != null ? request.getUserId() : UUID.randomUUID())
                 .persona(persona)
                 .cvId(request.getCvId())
                 .jdId(request.getJdId())
+                .targetRole(targetRole)
+                .seniorityLevel(seniorityLevel)
                 .status(SessionStatus.IN_PROGRESS)
                 .startedAt(Instant.now())
                 .build();
@@ -69,8 +75,9 @@ public class InterviewService {
 
         // Call AI Microservice
         InterviewStartAiRequest aiRequest = InterviewStartAiRequest.builder()
-                .persona(personaCode)
-                .targetRole(request.getTargetRole() != null ? request.getTargetRole() : "Backend Engineer")
+                .persona(personaCode.toLowerCase())
+                .targetRole(targetRole)
+                .seniorityLevel(seniorityLevel.name().toLowerCase())
                 .build();
 
         InterviewStartAiResponse aiResponse = aiFeignClient.startInterviewSession(aiRequest);
@@ -100,6 +107,8 @@ public class InterviewService {
                 .userId(session.getUserId())
                 .personaCode(persona.getCode())
                 .personaName(persona.getName())
+                .targetRole(session.getTargetRole())
+                .seniorityLevel(session.getSeniorityLevel())
                 .status(session.getStatus())
                 .startedAt(session.getStartedAt())
                 .messages(List.of(msgDto))
@@ -136,10 +145,14 @@ public class InterviewService {
                         .build())
                 .collect(Collectors.toList());
 
+        String role = session.getTargetRole() != null ? session.getTargetRole() : "Backend Software Engineer";
+        String level = session.getSeniorityLevel() != null ? session.getSeniorityLevel().name().toLowerCase() : "junior";
+
         // 3. Call AI Microservice
         InterviewTurnAiRequest aiRequest = InterviewTurnAiRequest.builder()
-                .persona(session.getPersona().getCode())
-                .targetRole("Backend Engineer")
+                .persona(session.getPersona().getCode().toLowerCase())
+                .targetRole(role)
+                .seniorityLevel(level)
                 .history(history)
                 .candidateAnswer(request.getCandidateAnswer())
                 .build();
@@ -183,9 +196,13 @@ public class InterviewService {
                         .build())
                 .collect(Collectors.toList());
 
+        String role = session.getTargetRole() != null ? session.getTargetRole() : "Backend Software Engineer";
+        String level = session.getSeniorityLevel() != null ? session.getSeniorityLevel().name().toLowerCase() : "junior";
+
         InterviewFinalizeAiRequest aiRequest = InterviewFinalizeAiRequest.builder()
-                .persona(session.getPersona().getCode())
-                .targetRole("Backend Engineer")
+                .persona(session.getPersona().getCode().toLowerCase())
+                .targetRole(role)
+                .seniorityLevel(level)
                 .history(history)
                 .build();
 
@@ -243,6 +260,8 @@ public class InterviewService {
                 .userId(session.getUserId())
                 .personaCode(session.getPersona().getCode())
                 .personaName(session.getPersona().getName())
+                .targetRole(session.getTargetRole())
+                .seniorityLevel(session.getSeniorityLevel())
                 .status(session.getStatus())
                 .startedAt(session.getStartedAt())
                 .endedAt(session.getEndedAt())

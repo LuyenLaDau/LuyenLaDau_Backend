@@ -16,6 +16,12 @@ public class InterviewStartAiResponse {
     @JsonProperty("persona_used")
     private String personaUsed;
 
+    @JsonProperty("target_role")
+    private String targetRole;
+
+    @JsonProperty("seniority_level")
+    private String seniorityLevel;
+
     private String greeting;
 
     @JsonProperty("first_question")

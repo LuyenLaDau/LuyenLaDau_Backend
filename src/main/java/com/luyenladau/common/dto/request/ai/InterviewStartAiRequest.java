@@ -16,6 +16,9 @@ public class InterviewStartAiRequest {
     @JsonProperty("target_role")
     private String targetRole;
 
+    @JsonProperty("seniority_level")
+    private String seniorityLevel;
+
     @JsonProperty("job_description")
     private String jobDescription;
 

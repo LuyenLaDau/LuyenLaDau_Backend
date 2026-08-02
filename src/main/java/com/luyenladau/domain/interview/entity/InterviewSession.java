@@ -1,5 +1,6 @@
 package com.luyenladau.domain.interview.entity;
 
+import com.luyenladau.domain.interview.enums.SeniorityLevel;
 import com.luyenladau.domain.interview.enums.SessionStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -24,7 +25,7 @@ public class InterviewSession {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @JoinColumn(name = "persona_id", nullable = false)
     private Persona persona;
 
@@ -33,6 +34,14 @@ public class InterviewSession {
 
     @Column(name = "jd_id")
     private UUID jdId;
+
+    @Column(name = "target_role", length = 100)
+    private String targetRole;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "seniority_level", length = 20)
+    @Builder.Default
+    private SeniorityLevel seniorityLevel = SeniorityLevel.JUNIOR;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

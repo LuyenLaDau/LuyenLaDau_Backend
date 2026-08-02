@@ -17,5 +17,8 @@ public class InterviewFinalizeAiRequest {
     @JsonProperty("target_role")
     private String targetRole;
 
+    @JsonProperty("seniority_level")
+    private String seniorityLevel;
+
     private List<TurnMessageDto> history;
 }
