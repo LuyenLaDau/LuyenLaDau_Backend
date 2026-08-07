@@ -14,7 +14,7 @@ import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("api/v1/interviews")
+@RequestMapping("interviews")
 public class InterviewController {
 
     private final InterviewService interviewService;
