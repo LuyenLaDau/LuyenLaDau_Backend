@@ -1,0 +1,35 @@
+package com.luyenladau.domain.codeexecution.repository;
+
+import com.luyenladau.common.enums.SubmissionStatus;
+import com.luyenladau.domain.codeexecution.entity.Submission;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Repository
+public interface SubmissionRepository extends JpaRepository<Submission, String> {
+
+    /**
+     * Find all submissions by user, ordered by creation time descending.
+     */
+    Page<Submission> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+
+    /**
+     * Find submissions by status (useful for monitoring/admin).
+     */
+    List<Submission> findByStatus(SubmissionStatus status);
+
+    /**
+     * Count submissions by user within a time window (for rate limiting checks).
+     */
+    long countByUserIdAndCreatedAtAfter(Long userId, LocalDateTime after);
+
+    /**
+     * Count submissions by client IP within a time window (for rate limiting checks).
+     */
+    long countByClientIpAndCreatedAtAfter(String clientIp, LocalDateTime after);
+}

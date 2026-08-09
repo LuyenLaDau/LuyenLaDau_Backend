@@ -24,10 +24,35 @@ spring:
 # JWT Configuration
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
-  expiration-ms: 86400000 # 24 hours
+  access-token-expiration-ms: 900000      # 15 minutes
+  refresh-token-expiration-ms: 604800000  # 7 days
+
+# Google OAuth2 Configuration
+google:
+  client-id: ${GOOGLE_CLIENT_ID:your-google-client-id}
 
 # Downstream AI FastAPI Service Configuration
 ai:
   service:
     base-url: ${AI_SERVICE_BASE_URL:http://localhost:8000}
     api-key: ${AI_SERVICE_API_KEY:internal-secret-key}
+
+# CORS Configuration
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+
+# Code Execution Configuration
+code-execution:
+  docker:
+    # Resource limits per container
+    memory-limit-mb: ${DOCKER_MEMORY_LIMIT_MB:256}
+    cpu-count: ${DOCKER_CPU_COUNT:1}
+    pids-limit: ${DOCKER_PIDS_LIMIT:64}
+    # Default timeout in seconds (overridable per submission, max 30s)
+    default-timeout-seconds: ${DOCKER_DEFAULT_TIMEOUT:10}
+    max-timeout-seconds: ${DOCKER_MAX_TIMEOUT:30}
+    # Output size limit in bytes (1MB default)
+    max-output-bytes: ${DOCKER_MAX_OUTPUT_BYTES:1048576}
+    # Working directory inside container
+    workspace-dir: /workspace
