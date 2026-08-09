@@ -44,15 +44,26 @@ app:
 
 # Code Execution Configuration
 code-execution:
+  # Engine selection: "judge0" or "docker"
+  engine: ${CODE_EXECUTION_ENGINE:judge0}
+
+  # Judge0 Configuration (active when engine=judge0)
+  judge0:
+    api-url: ${JUDGE0_API_URL:http://localhost:2358}
+    auth-token: ${JUDGE0_AUTH_TOKEN:}
+    wait-timeout-seconds: 30
+    max-output-bytes: 1048576
+    default-cpu-time-limit: 10
+    default-memory-limit-kb: 256000
+    use-base64: true
+
+  # Docker Configuration (active when engine=docker)
   docker:
-    # Resource limits per container
+    host: ${DOCKER_HOST:}
     memory-limit-mb: ${DOCKER_MEMORY_LIMIT_MB:256}
     cpu-count: ${DOCKER_CPU_COUNT:1}
     pids-limit: ${DOCKER_PIDS_LIMIT:64}
-    # Default timeout in seconds (overridable per submission, max 30s)
     default-timeout-seconds: ${DOCKER_DEFAULT_TIMEOUT:10}
     max-timeout-seconds: ${DOCKER_MAX_TIMEOUT:30}
-    # Output size limit in bytes (1MB default)
     max-output-bytes: ${DOCKER_MAX_OUTPUT_BYTES:1048576}
-    # Working directory inside container
     workspace-dir: /workspace

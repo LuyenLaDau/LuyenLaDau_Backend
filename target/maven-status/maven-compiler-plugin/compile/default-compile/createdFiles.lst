@@ -1,8 +1,10 @@
 com\luyenladau\common\dto\request\interview\SubmitTurnRequest.class
 com\luyenladau\common\dto\request\ai\InterviewTurnAiRequest.class
+com\luyenladau\domain\codeexecution\config\DockerClientConfiguration.class
 com\luyenladau\common\dto\request\interview\StartInterviewSessionRequest$StartInterviewSessionRequestBuilder.class
 com\luyenladau\common\enums\Role.class
 com\luyenladau\domain\interview\repository\SessionMessageRepository.class
+com\luyenladau\domain\codeexecution\config\DockerExecutionConfig.class
 com\luyenladau\domain\interview\entity\InterviewSession.class
 com\luyenladau\domain\codeexecution\engine\ExecutionEngine.class
 com\luyenladau\domain\interview\enums\MessageSender.class
@@ -13,6 +15,7 @@ com\luyenladau\common\dto\resposne\ai\InterviewTurnAiResponse.class
 com\luyenladau\domain\codeexecution\entity\Submission$SubmissionBuilder.class
 com\luyenladau\common\dto\resposne\ai\InterviewFinalizeAiResponse.class
 com\luyenladau\domain\interview\entity\SessionFeedback.class
+com\luyenladau\domain\codeexecution\engine\DockerExecutionEngine$2.class
 com\luyenladau\domain\codeexecution\model\ExecutionResult.class
 com\luyenladau\config\JwtAuthenticationFilter.class
 com\luyenladau\common\dto\request\auth\LoginRequest$LoginRequestBuilder.class
@@ -31,6 +34,7 @@ com\luyenladau\common\dto\request\codeexecution\SubmissionRequest.class
 com\luyenladau\domain\interview\service\InterviewService.class
 com\luyenladau\domain\codeexecution\mapper\SubmissionMapper.class
 com\luyenladau\domain\codeexecution\engine\DockerExecutionEngine.class
+com\luyenladau\domain\codeexecution\config\Judge0RestTemplateConfig.class
 com\luyenladau\common\dto\request\codeexecution\SubmissionRequest$SubmissionRequestBuilder.class
 com\luyenladau\domain\interview\enums\SessionStatus.class
 com\luyenladau\common\enums\AuthProvider.class
@@ -40,7 +44,9 @@ com\luyenladau\common\dto\resposne\ai\InterviewTurnAiResponse$InterviewTurnAiRes
 com\luyenladau\common\dto\request\auth\GoogleLoginRequest$GoogleLoginRequestBuilder.class
 com\luyenladau\common\dto\request\auth\GoogleLoginRequest.class
 com\luyenladau\common\dto\resposne\ai\InterviewStartAiResponse$InterviewStartAiResponseBuilder.class
+com\luyenladau\domain\codeexecution\config\Judge0Config.class
 com\luyenladau\domain\auth\entity\RefreshToken.class
+com\luyenladau\domain\codeexecution\engine\Judge0ExecutionEngine$Judge0SubmissionResponse.class
 com\luyenladau\domain\interview\entity\SessionMessage.class
 com\luyenladau\common\dto\resposne\interview\SessionMessageResponse$SessionMessageResponseBuilder.class
 com\luyenladau\common\dto\request\ai\InterviewFinalizeAiRequest.class
@@ -61,10 +67,13 @@ com\luyenladau\domain\codeexecution\service\SubmissionService.class
 com\luyenladau\common\dto\resposne\interview\InterviewSessionDetailResponse$InterviewSessionDetailResponseBuilder.class
 com\luyenladau\common\dto\resposne\interview\InterviewSessionDetailResponse.class
 com\luyenladau\common\dto\resposne\ai\InterviewStartAiResponse.class
+com\luyenladau\domain\codeexecution\engine\Judge0ExecutionEngine.class
 com\luyenladau\common\enums\SubmissionStatus.class
 com\luyenladau\common\dto\request\auth\LoginRequest.class
 com\luyenladau\common\dto\resposne\codeexecution\SubmissionResponse$SubmissionResponseBuilder.class
+com\luyenladau\domain\codeexecution\engine\Judge0ExecutionEngine$Judge0SubmissionRequest.class
 com\luyenladau\domain\interview\repository\SessionFeedbackRepository.class
+com\luyenladau\domain\codeexecution\engine\DockerExecutionEngine$1.class
 com\luyenladau\common\enums\SupportedLanguage.class
 com\luyenladau\domain\codeexecution\entity\Submission.class
 com\luyenladau\domain\interview\entity\SessionFeedback$SessionFeedbackBuilder.class
@@ -76,6 +85,7 @@ com\luyenladau\domain\codeexecution\repository\SubmissionRepository.class
 com\luyenladau\domain\interview\entity\InterviewSession$InterviewSessionBuilder.class
 com\luyenladau\domain\interview\entity\SessionMessage$SessionMessageBuilder.class
 com\luyenladau\common\dto\resposne\ai\InterviewFinalizeAiResponse$InterviewFinalizeAiResponseBuilder.class
+com\luyenladau\domain\codeexecution\engine\Judge0ExecutionEngine$Judge0Status.class
 com\luyenladau\common\dto\resposne\interview\InterviewFeedbackResponse$InterviewFeedbackResponseBuilder.class
 com\luyenladau\domain\interview\enums\SeniorityLevel.class
 com\luyenladau\domain\interview\entity\Persona$PersonaBuilder.class

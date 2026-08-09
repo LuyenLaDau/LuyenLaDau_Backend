@@ -5,21 +5,30 @@ import lombok.Getter;
 @Getter
 public enum SupportedLanguage {
 
-    PYTHON("python", "python:3.12-slim", "py", "python3 {file}"),
-    JAVA("java", "eclipse-temurin:21-jdk", "java", "javac {file} && java -cp /workspace Main"),
-    CPP("cpp", "gcc:13", "cpp", "g++ -o /workspace/main {file} && /workspace/main"),
-    GO("go", "golang:1.22-alpine", "go", "go run {file}");
+    PYTHON("python", "python:3.12-slim", "py", "python3 {file}", 71),
+    JAVA("java", "eclipse-temurin:21-jdk", "java", "javac -d /workspace {file} && java -cp /workspace Main", 62),
+    CPP("cpp", "gcc:13", "cpp", "g++ -o /workspace/main {file} && /workspace/main", 54),
+    GO("go", "golang:1.22-alpine", "go", "GOPATH=/tmp/go go run {file}", 60);
 
     private final String name;
     private final String dockerImage;
     private final String fileExtension;
     private final String compileAndRunCommand;
 
-    SupportedLanguage(String name, String dockerImage, String fileExtension, String compileAndRunCommand) {
+    /**
+     * Judge0 CE language ID.
+     * See: https://ce.judge0.com/languages
+     * 71 = Python 3.8.1, 62 = Java OpenJDK 13, 54 = C++ GCC 9.2.0, 60 = Go 1.13.5
+     */
+    private final int judge0LanguageId;
+
+    SupportedLanguage(String name, String dockerImage, String fileExtension,
+                      String compileAndRunCommand, int judge0LanguageId) {
         this.name = name;
         this.dockerImage = dockerImage;
         this.fileExtension = fileExtension;
         this.compileAndRunCommand = compileAndRunCommand;
+        this.judge0LanguageId = judge0LanguageId;
     }
 
     /**
