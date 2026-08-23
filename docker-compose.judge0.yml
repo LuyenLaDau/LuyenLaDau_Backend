@@ -1,0 +1,94 @@
+version: '3.8'
+
+# ─────────────────────────────────────────────────────────────
+# Judge0 CE — Self-hosted Code Execution System
+# 
+# Usage:
+#   docker-compose -f docker-compose.judge0.yml up -d
+#
+# API will be available at: http://localhost:2358
+# Test: curl http://localhost:2358/system_info
+# ─────────────────────────────────────────────────────────────
+
+x-judge0-common: &judge0-common
+  image: judge0/judge0:1.13.1
+  restart: unless-stopped
+  environment:
+    # ── Database ──
+    - POSTGRES_HOST=judge0-db
+    - POSTGRES_PORT=5432
+    - POSTGRES_DB=judge0
+    - POSTGRES_USER=judge0
+    - POSTGRES_PASSWORD=judge0password
+    # ── Redis ──
+    - REDIS_HOST=judge0-redis
+    - REDIS_PORT=6379
+    # ── Security ──
+    # Uncomment and set a token to require authentication
+    # - JUDGE0_AUTHN_TOKEN=your-secret-token
+    # ── Resource Limits ──
+    - CPU_TIME_LIMIT=10
+    - CPU_EXTRA_TIME=2
+    - WALL_TIME_LIMIT=20
+    - MEMORY_LIMIT=256000
+    - MAX_PROCESSES_AND_OR_THREADS=64
+    - ENABLE_NETWORK=false
+    - MAX_FILE_SIZE=1024
+    # ── Workers ──
+    - RAILS_MAX_THREADS=8
+  depends_on:
+    judge0-db:
+      condition: service_healthy
+    judge0-redis:
+      condition: service_healthy
+
+services:
+  # ── Judge0 Server (API) ──
+  judge0-server:
+    <<: *judge0-common
+    container_name: judge0-server
+    ports:
+      - "2358:2358"
+    privileged: true
+
+  # ── Judge0 Workers (Code Execution) ──
+  judge0-workers:
+    <<: *judge0-common
+    container_name: judge0-workers
+    command: ["./scripts/workers"]
+    privileged: true
+
+  # ── PostgreSQL for Judge0 (separate from main app DB) ──
+  judge0-db:
+    image: postgres:16-alpine
+    container_name: judge0-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=judge0password
+    volumes:
+      - judge0-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Redis for Judge0 ──
+  judge0-redis:
+    image: redis:7-alpine
+    container_name: judge0-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb"]
+    volumes:
+      - judge0-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  judge0-postgres-data:
+  judge0-redis-data:
