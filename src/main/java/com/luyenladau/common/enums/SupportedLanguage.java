@@ -6,6 +6,7 @@ import lombok.Getter;
 public enum SupportedLanguage {
 
     PYTHON("python", "python:3.12-slim", "py", "python3 {file}", 71),
+    JAVASCRIPT("javascript", "node:20-slim", "js", "node {file}", 63),
     JAVA("java", "eclipse-temurin:21-jdk", "java", "javac -d /workspace {file} && java -cp /workspace Main", 62),
     CPP("cpp", "gcc:13", "cpp", "g++ -o /workspace/main {file} && /workspace/main", 54),
     GO("go", "golang:1.22-alpine", "go", "GOPATH=/tmp/go go run {file}", 60);

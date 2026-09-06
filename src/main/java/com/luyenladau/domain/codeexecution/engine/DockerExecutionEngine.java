@@ -247,6 +247,7 @@ public class DockerExecutionEngine implements ExecutionEngine {
     private String getFileName(SupportedLanguage language) {
         return switch (language) {
             case PYTHON -> "solution.py";
+            case JAVASCRIPT -> "solution.js";
             case JAVA -> "Main.java";
             case CPP -> "solution.cpp";
             case GO -> "solution.go";

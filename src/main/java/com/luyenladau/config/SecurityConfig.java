@@ -31,7 +31,6 @@ public class SecurityConfig {
             "/auth/google",
             "/auth/logout",
             "/auth/health",
-            "/api/submissions/**",
             "/actuator/health",
             "/"
     };
@@ -59,6 +58,10 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                    // Problem browsing is public; run/submit/history require auth
+                    .requestMatchers("GET", "/api/problems", "/api/problems/{id}").permitAll()
+                    // Allow polling submission results by ID (no sensitive data exposed)
+                    .requestMatchers("GET", "/api/submissions/{id}").permitAll()
                     .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

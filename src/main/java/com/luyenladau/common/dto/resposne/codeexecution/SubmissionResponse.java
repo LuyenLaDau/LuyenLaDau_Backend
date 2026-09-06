@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 public class SubmissionResponse {
 
     private String id;
+    private Long problemId;
     private String language;
     private SubmissionStatus status;
 
@@ -31,6 +33,12 @@ public class SubmissionResponse {
     private Integer exitCode;
     private Long executionTimeMs;
     private String errorMessage;
+
+    // Judge results (only for problem submissions)
+    private String verdict;
+    private Integer testsPassed;
+    private Integer totalTests;
+    private List<TestCaseResult> testCaseResults;
 
     // Timestamps
     private LocalDateTime createdAt;

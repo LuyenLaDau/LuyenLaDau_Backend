@@ -37,12 +37,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiResponse<?>> handlingValidationException(MethodArgumentNotValidException exception) {
-        String message = Objects.requireNonNull(exception.getFieldError()).getDefaultMessage();
-        log.error("Validation error: {}", message);
+        // Collect all field validation errors
+        java.util.Map<String, String> fieldErrors = new java.util.LinkedHashMap<>();
+        exception.getBindingResult().getFieldErrors().forEach(error ->
+                fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage())
+        );
+
+        // Use the first error message as the top-level message for backward compatibility
+        String firstMessage = fieldErrors.values().stream().findFirst().orElse("Validation failed");
+        log.error("Validation errors: {}", fieldErrors);
 
         ApiResponse<?> apiResponse = ApiResponse.builder()
                 .code(ErrorCode.INVALID_REQUEST.getCode())
-                .message(message)
+                .message(firstMessage)
+                .result(fieldErrors)
                 .build();
 
         return ResponseEntity.badRequest().body(apiResponse);

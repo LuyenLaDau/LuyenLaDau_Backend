@@ -30,6 +30,10 @@ public class User {
     @Column(unique = true, nullable = false)
     private String email;
 
+    /**
+     * Password is nullable because Google OAuth users don't have one.
+     */
+    @Column(nullable = true)
     private String password;
 
     @Column(name = "avatar_url")
