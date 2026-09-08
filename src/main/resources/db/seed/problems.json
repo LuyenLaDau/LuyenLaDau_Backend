@@ -1,4 +1,4 @@
-[
+﻿[
   {
     "code": "#001",
     "title": "Two Sum",
@@ -591,6 +591,82 @@
         "expectedOutput": "1",
         "isHidden": true,
         "orderIndex": 5
+      }
+    ]
+  }  ,
+  {
+    "code": "#007",
+    "title": "Hello World",
+    "difficulty": "EASY",
+    "category": "Basic",
+    "acceptedRate": "95.0%",
+    "timeLimitDisplay": "5 mins",
+    "timeLimitSeconds": 5,
+    "description": "Write a program that prints 'Hello World!' to the standard output.\n\nThis is the simplest coding problem. No input is required.\n\nOutput: Print exactly 'Hello World!' (without quotes).",
+    "examples": [
+      {
+        "input": "",
+        "output": "Hello World!",
+        "explanation": "Simply print the string 'Hello World!' to stdout."
+      }
+    ],
+    "constraints": [
+      "Output must be exactly 'Hello World!' (case-sensitive, with exclamation mark)."
+    ],
+    "languages": {
+      "python": {
+        "label": "Python 3",
+        "filename": "solution.py",
+        "monacoLanguage": "python",
+        "code": "# Write your solution here\n",
+        "solutionCode": "# Write your solution here",
+        "ioCode": "{{SOLUTION}}\n"
+      },
+      "java": {
+        "label": "Java",
+        "filename": "Main.java",
+        "monacoLanguage": "java",
+        "code": "public class Main {\n    public static void main(String[] args) {\n        // Write your solution here\n    }\n}\n",
+        "solutionCode": "        // Write your solution here",
+        "ioCode": "public class Main {\n    public static void main(String[] args) {\n{{SOLUTION}}\n    }\n}\n"
+      },
+      "cpp": {
+        "label": "C++ 17",
+        "filename": "solution.cpp",
+        "monacoLanguage": "cpp",
+        "code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Write your solution here\n    return 0;\n}\n",
+        "solutionCode": "    // Write your solution here",
+        "ioCode": "#include <iostream>\nusing namespace std;\n\nint main() {\n{{SOLUTION}}\n    return 0;\n}\n"
+      },
+      "javascript": {
+        "label": "JavaScript",
+        "filename": "solution.js",
+        "monacoLanguage": "javascript",
+        "code": "// Write your solution here\n",
+        "solutionCode": "// Write your solution here",
+        "ioCode": "{{SOLUTION}}\n"
+      },
+      "go": {
+        "label": "Go",
+        "filename": "solution.go",
+        "monacoLanguage": "go",
+        "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\t// Write your solution here\n}\n",
+        "solutionCode": "\t// Write your solution here",
+        "ioCode": "package main\n\nimport \"fmt\"\n\nfunc main() {\n{{SOLUTION}}\n}\n"
+      }
+    },
+    "testCases": [
+      {
+        "input": "",
+        "expectedOutput": "Hello World!",
+        "isHidden": false,
+        "orderIndex": 1
+      },
+      {
+        "input": "",
+        "expectedOutput": "Hello World!",
+        "isHidden": true,
+        "orderIndex": 2
       }
     ]
   }
