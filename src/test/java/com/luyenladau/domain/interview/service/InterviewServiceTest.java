@@ -224,6 +224,31 @@ class InterviewServiceTest {
     }
 
     @Test
+    @DisplayName("finishSession - Idempotent, returns existing feedback without calling AI again")
+    void testFinishSession_AlreadyEvaluated_ReturnsExisting() {
+        SessionFeedback existingFeedback = SessionFeedback.builder()
+                .id(UUID.randomUUID())
+                .session(testSession)
+                .overallScore(BigDecimal.valueOf(90.0))
+                .overallRating("Xuất sắc")
+                .strengths("Kỹ năng tốt")
+                .summaryComment("Hoàn thành trước đó")
+                .createdAt(Instant.now())
+                .build();
+
+        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(testSession));
+        when(feedbackRepository.findBySessionId(sessionId)).thenReturn(Optional.of(existingFeedback));
+
+        InterviewFeedbackResponse response = interviewService.finishSession(sessionId);
+
+        assertNotNull(response);
+        assertEquals(BigDecimal.valueOf(90.0), response.getOverallScore());
+        assertEquals("Xuất sắc", response.getOverallRating());
+        verify(aiFeignClient, never()).finalizeInterviewFeedback(any());
+        verify(feedbackRepository, never()).save(any(SessionFeedback.class));
+    }
+
+    @Test
     @DisplayName("getSessionDetail - Returns full history")
     void testGetSessionDetail() {
         SessionMessage msg = SessionMessage.builder()

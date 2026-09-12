@@ -38,11 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -258,6 +254,13 @@ public class InterviewService {
         InterviewSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên phỏng vấn id: " + sessionId));
 
+        // Idempotency: If session was already evaluated, return existing feedback immediately without re-calling AI
+        Optional<SessionFeedback> existingFeedback = feedbackRepository.findBySessionId(sessionId);
+        if (existingFeedback.isPresent()) {
+            log.info("Session {} already evaluated. Returning existing feedback.", sessionId);
+            return mapToFeedbackResponse(existingFeedback.get());
+        }
+
         session.setStatus(SessionStatus.COMPLETED);
         session.setEndedAt(Instant.now());
         sessionRepository.save(session);
@@ -379,24 +382,7 @@ public class InterviewService {
 
         feedback = feedbackRepository.save(feedback);
 
-        return InterviewFeedbackResponse.builder()
-                .feedbackId(feedback.getId())
-                .sessionId(session.getId())
-                .overallScore(feedback.getOverallScore())
-                .overallRating(feedback.getOverallRating())
-                .technicalScore(feedback.getTechnicalScore())
-                .communicationScore(feedback.getCommunicationScore())
-                .problemSolvingScore(feedback.getProblemSolvingScore())
-                .systemDesignScore(feedback.getSystemDesignScore())
-                .confidenceScore(feedback.getConfidenceScore())
-                .cultureFitScore(feedback.getCultureFitScore())
-                .rubricsJson(feedback.getRubricsJson())
-                .strengths(feedback.getStrengths())
-                .weaknesses(feedback.getWeaknesses())
-                .recommendations(feedback.getRecommendations())
-                .summaryComment(feedback.getSummaryComment())
-                .createdAt(feedback.getCreatedAt())
-                .build();
+        return mapToFeedbackResponse(feedback);
     }
 
     @Transactional(readOnly = true)
@@ -434,9 +420,13 @@ public class InterviewService {
         SessionFeedback feedback = feedbackRepository.findBySessionId(sessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Chưa có kết quả đánh giá cho phiên id: " + sessionId));
 
+        return mapToFeedbackResponse(feedback);
+    }
+
+    private InterviewFeedbackResponse mapToFeedbackResponse(SessionFeedback feedback) {
         return InterviewFeedbackResponse.builder()
                 .feedbackId(feedback.getId())
-                .sessionId(sessionId)
+                .sessionId(feedback.getSession() != null ? feedback.getSession().getId() : null)
                 .overallScore(feedback.getOverallScore())
                 .overallRating(feedback.getOverallRating())
                 .technicalScore(feedback.getTechnicalScore())
