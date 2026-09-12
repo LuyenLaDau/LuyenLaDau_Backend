@@ -38,10 +38,13 @@ public class InterviewSession {
     @Column(name = "target_role", length = 100)
     private String targetRole;
 
+    @Column(name = "job_description", columnDefinition = "TEXT")
+    private String jobDescription;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "seniority_level", length = 20)
     @Builder.Default
-    private SeniorityLevel seniorityLevel = SeniorityLevel.JUNIOR;
+    private SeniorityLevel seniorityLevel = SeniorityLevel.FRESHER;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

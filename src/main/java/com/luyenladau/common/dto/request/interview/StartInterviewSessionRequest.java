@@ -20,4 +20,7 @@ public class StartInterviewSessionRequest {
     private UUID jdId;
     private String targetRole;
     private SeniorityLevel seniorityLevel;
+    private String jobDescription;
+    private String plainTextNotes;
+    private String cvMarkdown;
 }

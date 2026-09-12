@@ -9,9 +9,12 @@ import com.luyenladau.common.dto.request.interview.SubmitTurnRequest;
 import com.luyenladau.common.dto.resposne.ai.InterviewFinalizeAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewStartAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewTurnAiResponse;
+import com.luyenladau.common.dto.resposne.ai.CvParseAiResponse;
 import com.luyenladau.common.dto.resposne.interview.InterviewFeedbackResponse;
 import com.luyenladau.common.dto.resposne.interview.InterviewSessionDetailResponse;
+import com.luyenladau.common.dto.resposne.interview.PersonaResponse;
 import com.luyenladau.common.dto.resposne.interview.SessionMessageResponse;
+import org.springframework.web.multipart.MultipartFile;
 import com.luyenladau.domain.interview.entity.InterviewSession;
 import com.luyenladau.domain.interview.entity.Persona;
 import com.luyenladau.domain.interview.entity.SessionFeedback;
@@ -24,6 +27,8 @@ import com.luyenladau.domain.interview.repository.PersonaRepository;
 import com.luyenladau.domain.interview.repository.SessionFeedbackRepository;
 import com.luyenladau.domain.interview.repository.SessionMessageRepository;
 import com.luyenladau.integration.ai.client.AiFeginClient;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -34,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -42,6 +49,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class InterviewService {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final InterviewSessionRepository sessionRepository;
     private final SessionMessageRepository messageRepository;
@@ -85,12 +94,20 @@ public class InterviewService {
         SeniorityLevel seniorityLevel = request.getSeniorityLevel() != null ? request.getSeniorityLevel() : SeniorityLevel.JUNIOR;
         UUID userId = getCurrentUserId(request.getUserId());
 
+        String combinedJd = request.getJobDescription();
+        if (request.getPlainTextNotes() != null && !request.getPlainTextNotes().isBlank()) {
+            combinedJd = (combinedJd != null && !combinedJd.isBlank())
+                    ? combinedJd + "\n\n" + request.getPlainTextNotes()
+                    : request.getPlainTextNotes();
+        }
+
         InterviewSession session = InterviewSession.builder()
                 .userId(userId)
                 .persona(persona)
                 .cvId(request.getCvId())
                 .jdId(request.getJdId())
                 .targetRole(targetRole)
+                .jobDescription(combinedJd)
                 .seniorityLevel(seniorityLevel)
                 .status(SessionStatus.IN_PROGRESS)
                 .startedAt(Instant.now())
@@ -103,6 +120,8 @@ public class InterviewService {
                 .persona(personaCode.toLowerCase())
                 .targetRole(targetRole)
                 .seniorityLevel(seniorityLevel.name().toLowerCase())
+                .jobDescription(combinedJd)
+                .cvSummary(request.getCvMarkdown())
                 .build();
 
         InterviewStartAiResponse aiResponse;
@@ -195,6 +214,7 @@ public class InterviewService {
                 .seniorityLevel(level)
                 .history(history)
                 .candidateAnswer(request.getCandidateAnswer())
+                .jobDescription(session.getJobDescription())
                 .build();
 
         InterviewTurnAiResponse aiResponse;
@@ -265,9 +285,40 @@ public class InterviewService {
             aiResponse = aiFeignClient.finalizeInterviewFeedback(aiRequest);
         } catch (Exception e) {
             log.error("AI Microservice finalize feedback failed, applying fallback data: {}", e.getMessage());
+            List<InterviewFinalizeAiResponse.RubricItemAi> fallbackRubrics = List.of(
+                    InterviewFinalizeAiResponse.RubricItemAi.builder()
+                            .name("Kiến Thức Kỹ Thuật Chuyên Sâu")
+                            .score(BigDecimal.valueOf(16.0))
+                            .maxScore(BigDecimal.valueOf(20.0))
+                            .status("good")
+                            .feedback("Nắm vững các khái niệm lập trình và kiến trúc cơ bản.")
+                            .build(),
+                    InterviewFinalizeAiResponse.RubricItemAi.builder()
+                            .name("Tư Duy Thiết Kế & Giải Quyết Vấn Đề")
+                            .score(BigDecimal.valueOf(15.5))
+                            .maxScore(BigDecimal.valueOf(20.0))
+                            .status("good")
+                            .feedback("Tiếp cận bài toán có hệ thống, đưa ra giải pháp hợp lý.")
+                            .build(),
+                    InterviewFinalizeAiResponse.RubricItemAi.builder()
+                            .name("Kỹ Năng Giao Tiếp & Diễn Đạt")
+                            .score(BigDecimal.valueOf(15.0))
+                            .maxScore(BigDecimal.valueOf(20.0))
+                            .status("warning")
+                            .feedback("Cần rèn luyện cách giải thích ngắn gọn, súc tích hơn.")
+                            .build()
+            );
+
             InterviewFinalizeAiResponse.FinalizeData fallbackData = InterviewFinalizeAiResponse.FinalizeData.builder()
                     .overallScore(BigDecimal.valueOf(78.5))
                     .overallRating("Tốt / Khá")
+                    .technicalScore(BigDecimal.valueOf(80.0))
+                    .communicationScore(BigDecimal.valueOf(75.0))
+                    .problemSolvingScore(BigDecimal.valueOf(80.0))
+                    .systemDesignScore(BigDecimal.valueOf(75.0))
+                    .confidenceScore(BigDecimal.valueOf(80.0))
+                    .cultureFitScore(BigDecimal.valueOf(85.0))
+                    .rubrics(fallbackRubrics)
                     .strengths(List.of("Phản hồi tự tin và duy trì thái độ giao tiếp chuyên nghiệp.", "Cấu trúc câu trả lời tương đối mạch lạc."))
                     .weaknesses(List.of("Cần bổ sung thêm thông số kỹ thuật và ví dụ thực tế cho các câu hỏi chuyên sâu."))
                     .recommendations(List.of("Áp dụng công thức STAR (Situation, Task, Action, Result) khi chia sẻ kinh nghiệm."))
@@ -283,6 +334,12 @@ public class InterviewService {
                 : InterviewFinalizeAiResponse.FinalizeData.builder()
                 .overallScore(BigDecimal.valueOf(70.0))
                 .overallRating("Đạt / Tạm ổn")
+                .technicalScore(BigDecimal.valueOf(70.0))
+                .communicationScore(BigDecimal.valueOf(70.0))
+                .problemSolvingScore(BigDecimal.valueOf(70.0))
+                .systemDesignScore(BigDecimal.valueOf(70.0))
+                .confidenceScore(BigDecimal.valueOf(70.0))
+                .cultureFitScore(BigDecimal.valueOf(70.0))
                 .strengths(List.of("Hoàn thành buổi phỏng vấn"))
                 .weaknesses(List.of("Thiếu thông tin chi tiết"))
                 .recommendations(List.of("Rèn luyện thêm phản xạ trả lời"))
@@ -293,14 +350,30 @@ public class InterviewService {
         String weaknessesStr = data.getWeaknesses() != null ? String.join("\n- ", data.getWeaknesses()) : "";
         String recsStr = data.getRecommendations() != null ? String.join("\n- ", data.getRecommendations()) : "";
 
+        String rubricsJson = null;
+        if (data.getRubrics() != null && !data.getRubrics().isEmpty()) {
+            try {
+                rubricsJson = OBJECT_MAPPER.writeValueAsString(data.getRubrics());
+            } catch (Exception e) {
+                log.warn("Failed to serialize rubrics to JSON: {}", e.getMessage());
+            }
+        }
+
         SessionFeedback feedback = SessionFeedback.builder()
                 .session(session)
                 .overallScore(data.getOverallScore())
                 .overallRating(data.getOverallRating())
+                .technicalScore(data.getTechnicalScore())
+                .communicationScore(data.getCommunicationScore())
+                .problemSolvingScore(data.getProblemSolvingScore())
+                .systemDesignScore(data.getSystemDesignScore())
+                .confidenceScore(data.getConfidenceScore())
+                .cultureFitScore(data.getCultureFitScore())
                 .strengths(strengthsStr)
                 .weaknesses(weaknessesStr)
                 .recommendations(recsStr)
                 .summaryComment(data.getSummaryComment())
+                .rubricsJson(rubricsJson)
                 .createdAt(Instant.now())
                 .build();
 
@@ -311,6 +384,13 @@ public class InterviewService {
                 .sessionId(session.getId())
                 .overallScore(feedback.getOverallScore())
                 .overallRating(feedback.getOverallRating())
+                .technicalScore(feedback.getTechnicalScore())
+                .communicationScore(feedback.getCommunicationScore())
+                .problemSolvingScore(feedback.getProblemSolvingScore())
+                .systemDesignScore(feedback.getSystemDesignScore())
+                .confidenceScore(feedback.getConfidenceScore())
+                .cultureFitScore(feedback.getCultureFitScore())
+                .rubricsJson(feedback.getRubricsJson())
                 .strengths(feedback.getStrengths())
                 .weaknesses(feedback.getWeaknesses())
                 .recommendations(feedback.getRecommendations())
@@ -359,11 +439,66 @@ public class InterviewService {
                 .sessionId(sessionId)
                 .overallScore(feedback.getOverallScore())
                 .overallRating(feedback.getOverallRating())
+                .technicalScore(feedback.getTechnicalScore())
+                .communicationScore(feedback.getCommunicationScore())
+                .problemSolvingScore(feedback.getProblemSolvingScore())
+                .systemDesignScore(feedback.getSystemDesignScore())
+                .confidenceScore(feedback.getConfidenceScore())
+                .cultureFitScore(feedback.getCultureFitScore())
+                .rubricsJson(feedback.getRubricsJson())
                 .strengths(feedback.getStrengths())
                 .weaknesses(feedback.getWeaknesses())
                 .recommendations(feedback.getRecommendations())
                 .summaryComment(feedback.getSummaryComment())
                 .createdAt(feedback.getCreatedAt())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PersonaResponse> getAllPersonas() {
+        List<Persona> personas = personaRepository.findAll();
+        return personas.stream()
+                .map(p -> PersonaResponse.builder()
+                        .code(p.getCode())
+                        .name(p.getName())
+                        .description(p.getDescription())
+                        .role(p.getRole())
+                        .difficulty(p.getDifficulty())
+                        .tags(parseStringToList(p.getTags()))
+                        .focusAreas(parseStringToList(p.getFocusAreas()))
+                        .avatarUrl(p.getAvatarUrl())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    private List<String> parseStringToList(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            try {
+                return OBJECT_MAPPER.readValue(trimmed, new TypeReference<List<String>>() {});
+            } catch (Exception e) {
+                log.warn("Failed to parse JSON array string: {}", trimmed, e);
+            }
+        }
+        return Arrays.stream(trimmed.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toList());
+    }
+
+    public CvParseAiResponse parseCv(MultipartFile file) {
+        try {
+            return aiFeignClient.parseCv(file);
+        } catch (Exception e) {
+            log.error("AI Microservice parse CV failed: {}", e.getMessage());
+            // Return a fallback response
+            return CvParseAiResponse.builder()
+                    .status("fallback")
+                    .markdownText("# CV Parsing Failed\n\nUnable to parse CV due to technical issues. Please try again later.")
+                    .build();
+        }
     }
 }

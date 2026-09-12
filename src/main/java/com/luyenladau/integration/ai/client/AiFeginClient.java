@@ -6,14 +6,18 @@ import com.luyenladau.common.dto.request.ai.InterviewStartAiRequest;
 import com.luyenladau.common.dto.request.ai.InterviewTurnAiRequest;
 import com.luyenladau.common.dto.request.ai.ScenarioARequest;
 import com.luyenladau.common.dto.request.ai.ScenarioBRequest;
+import com.luyenladau.common.dto.resposne.ai.CvParseAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewFinalizeAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewStartAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewTurnAiResponse;
 import com.luyenladau.common.dto.resposne.ai.ScenarioAResponse;
 import com.luyenladau.common.dto.resposne.ai.ScenarioBResponse;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
 @FeignClient(
         name = "ai-client",
@@ -36,5 +40,13 @@ public interface AiFeginClient {
     @PostMapping("mock-interview/finalize-feedback")
     InterviewFinalizeAiResponse finalizeInterviewFeedback(@RequestBody InterviewFinalizeAiRequest request);
 
+    /**
+     * Calls Python AI Service to convert CV file (PDF/DOCX) into Markdown text via MarkItDown.
+     * Uses multipart/form-data — the file field name must match FastAPI's parameter name ("file").
+     */
+    @PostMapping(value = "mock-interview/parse-cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    CvParseAiResponse parseCv(@RequestPart("file") MultipartFile file);
+
 }
+
 

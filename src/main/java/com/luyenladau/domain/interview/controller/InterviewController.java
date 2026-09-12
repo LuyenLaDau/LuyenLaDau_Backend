@@ -5,20 +5,41 @@ import com.luyenladau.common.dto.request.interview.SubmitTurnRequest;
 import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.interview.InterviewFeedbackResponse;
 import com.luyenladau.common.dto.resposne.interview.InterviewSessionDetailResponse;
+import com.luyenladau.common.dto.resposne.interview.PersonaResponse;
 import com.luyenladau.common.dto.resposne.interview.SessionMessageResponse;
 import com.luyenladau.domain.interview.service.InterviewService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.luyenladau.common.dto.resposne.ai.CvParseAiResponse;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("interviews")
+@RequestMapping({"/interviews", "/api/interviews"})
 public class InterviewController {
 
     private final InterviewService interviewService;
+
+    @GetMapping("/personas")
+    public ApiResponse<List<PersonaResponse>> getAllPersonas() {
+        List<PersonaResponse> response = interviewService.getAllPersonas();
+        return ApiResponse.<List<PersonaResponse>>builder()
+                .result(response)
+                .build();
+    }
+
+    @PostMapping(value = "/parse-cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<CvParseAiResponse> parseCv(@RequestPart("file") MultipartFile file) {
+        CvParseAiResponse response = interviewService.parseCv(file);
+        return ApiResponse.<CvParseAiResponse>builder()
+                .result(response)
+                .build();
+    }
 
     @PostMapping("/start")
     public ApiResponse<InterviewSessionDetailResponse> startSession(@Valid @RequestBody StartInterviewSessionRequest request) {

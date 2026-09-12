@@ -31,6 +31,9 @@ public enum ErrorCode {
     CODE_TOO_LONG(2003, "Code exceeds maximum allowed length", HttpStatus.BAD_REQUEST),
     RATE_LIMIT_EXCEEDED(2004, "Rate limit exceeded. Please try again later", HttpStatus.TOO_MANY_REQUESTS),
     EXECUTION_FAILED(2005, "Code execution failed unexpectedly", HttpStatus.INTERNAL_SERVER_ERROR),
+
+    // Interview
+    INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),
     ;
 
     ErrorCode(int code, String message, HttpStatusCode statusCode) {

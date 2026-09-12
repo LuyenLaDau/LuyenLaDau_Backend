@@ -17,6 +17,13 @@ public class InterviewFeedbackResponse {
     private UUID sessionId;
     private BigDecimal overallScore;
     private String overallRating;
+    private BigDecimal technicalScore;
+    private BigDecimal communicationScore;
+    private BigDecimal problemSolvingScore;
+    private BigDecimal systemDesignScore;
+    private BigDecimal confidenceScore;
+    private BigDecimal cultureFitScore;
+    private String rubricsJson;
     private String strengths;
     private String weaknesses;
     private String recommendations;

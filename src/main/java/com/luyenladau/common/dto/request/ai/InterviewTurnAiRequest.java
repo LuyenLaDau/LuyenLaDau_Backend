@@ -25,6 +25,9 @@ public class InterviewTurnAiRequest {
     @JsonProperty("candidate_answer")
     private String candidateAnswer;
 
+    @JsonProperty("job_description")
+    private String jobDescription;
+
     @JsonProperty("context_documents")
     private List<String> contextDocuments;
 }

@@ -31,6 +31,27 @@ public class SessionFeedback {
     @Column(name = "overall_rating", length = 50)
     private String overallRating;
 
+    @Column(name = "technical_score", precision = 5, scale = 2)
+    private BigDecimal technicalScore;
+
+    @Column(name = "communication_score", precision = 5, scale = 2)
+    private BigDecimal communicationScore;
+
+    @Column(name = "problem_solving_score", precision = 5, scale = 2)
+    private BigDecimal problemSolvingScore;
+
+    @Column(name = "system_design_score", precision = 5, scale = 2)
+    private BigDecimal systemDesignScore;
+
+    @Column(name = "confidence_score", precision = 5, scale = 2)
+    private BigDecimal confidenceScore;
+
+    @Column(name = "culture_fit_score", precision = 5, scale = 2)
+    private BigDecimal cultureFitScore;
+
+    @Column(name = "rubrics_json", columnDefinition = "TEXT")
+    private String rubricsJson;
+
     @Column(columnDefinition = "TEXT")
     private String strengths;
 
