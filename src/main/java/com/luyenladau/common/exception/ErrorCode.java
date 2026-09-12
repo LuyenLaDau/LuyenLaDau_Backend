@@ -21,6 +21,8 @@ public enum ErrorCode {
     GOOGLE_AUTH_FAILED(1008, "Google authentication failed", HttpStatus.UNAUTHORIZED),
     EMAIL_ALREADY_EXISTS(1009, "Email already registered", HttpStatus.CONFLICT),
     USERNAME_ALREADY_EXISTS(1010, "Username already taken", HttpStatus.CONFLICT),
+    ACCOUNT_GOOGLE_ONLY(1011, "This account uses Google login. Please sign in with Google.", HttpStatus.CONFLICT),
+    EMAIL_REGISTERED_WITH_GOOGLE(1012, "This email is already registered via Google. Please sign in with Google or use a different email.", HttpStatus.CONFLICT),
 
     // Authorization
     ACCESS_DENIED(1100, "You do not have permission to access this resource", HttpStatus.FORBIDDEN),
@@ -31,6 +33,8 @@ public enum ErrorCode {
     CODE_TOO_LONG(2003, "Code exceeds maximum allowed length", HttpStatus.BAD_REQUEST),
     RATE_LIMIT_EXCEEDED(2004, "Rate limit exceeded. Please try again later", HttpStatus.TOO_MANY_REQUESTS),
     EXECUTION_FAILED(2005, "Code execution failed unexpectedly", HttpStatus.INTERNAL_SERVER_ERROR),
+    PROBLEM_NOT_FOUND(2006, "Problem not found", HttpStatus.NOT_FOUND),
+    NO_TEST_CASES(2007, "No test cases found for this problem", HttpStatus.BAD_REQUEST),
 
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),

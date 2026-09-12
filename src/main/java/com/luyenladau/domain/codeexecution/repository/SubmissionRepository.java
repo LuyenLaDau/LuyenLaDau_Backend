@@ -32,4 +32,14 @@ public interface SubmissionRepository extends JpaRepository<Submission, String> 
      * Count submissions by client IP within a time window (for rate limiting checks).
      */
     long countByClientIpAndCreatedAtAfter(String clientIp, LocalDateTime after);
+
+    /**
+     * Find all submissions for a specific problem by a user (submission history).
+     */
+    List<Submission> findByProblemIdAndUserIdOrderByCreatedAtDesc(Long problemId, Long userId);
+
+    /**
+     * Find the latest submission for a problem by a user.
+     */
+    java.util.Optional<Submission> findFirstByProblemIdAndUserIdOrderByCreatedAtDesc(Long problemId, Long userId);
 }

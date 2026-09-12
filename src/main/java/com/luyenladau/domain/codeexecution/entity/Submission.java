@@ -2,6 +2,7 @@ package com.luyenladau.domain.codeexecution.entity;
 
 import com.luyenladau.common.enums.SubmissionStatus;
 import com.luyenladau.common.enums.SupportedLanguage;
+import com.luyenladau.common.enums.Verdict;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -35,6 +36,40 @@ public class Submission {
      */
     @Column(name = "user_id")
     private Long userId;
+
+    /**
+     * Reference to the problem this submission is for.
+     * Null for free-run sandbox submissions (not tied to a problem).
+     */
+    @Column(name = "problem_id")
+    private Long problemId;
+
+    /**
+     * Judge verdict (only set for problem submissions, not sandbox runs).
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private Verdict verdict;
+
+    /**
+     * Per-test-case results as JSON array:
+     * [{"testCaseId":1, "passed":true, "input":"...", "expectedOutput":"...", "actualOutput":"...", "executionTimeMs":12}]
+     * Only populated for problem submissions.
+     */
+    @Column(name = "test_results", columnDefinition = "TEXT")
+    private String testResults;
+
+    /**
+     * Number of test cases passed (for quick display).
+     */
+    @Column(name = "tests_passed")
+    private Integer testsPassed;
+
+    /**
+     * Total number of test cases (for quick display).
+     */
+    @Column(name = "total_tests")
+    private Integer totalTests;
 
     /**
      * Programming language used for this submission.

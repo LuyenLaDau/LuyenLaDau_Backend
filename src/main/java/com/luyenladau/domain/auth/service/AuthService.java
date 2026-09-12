@@ -38,10 +38,19 @@ public class AuthService {
 
     /**
      * Register a new local user.
+     *
+     * Conflict handling:
+     *  - If email is already registered via Google-only → throw specific error guiding user to Google login
+     *  - If email is already registered via LOCAL or BOTH → throw EMAIL_ALREADY_EXISTS
      */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        var existingUser = userRepository.findByEmail(request.getEmail());
+        if (existingUser.isPresent()) {
+            AuthProvider provider = existingUser.get().getAuthProvider();
+            if (provider == AuthProvider.GOOGLE) {
+                throw new AppException(ErrorCode.EMAIL_REGISTERED_WITH_GOOGLE);
+            }
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -64,17 +73,22 @@ public class AuthService {
 
     /**
      * Authenticate with email + password.
+     *
+     * Supports LOCAL and BOTH providers (accounts that have a password set).
+     * Google-only accounts (no password) get a clear error message.
      */
     @Transactional
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
 
-        if (user.getAuthProvider() != AuthProvider.LOCAL) {
-            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        // Google-only accounts have no password — guide user to Google login
+        if (user.getAuthProvider() == AuthProvider.GOOGLE) {
+            throw new AppException(ErrorCode.ACCOUNT_GOOGLE_ONLY);
         }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        // LOCAL or BOTH — verify password
+        if (user.getPassword() == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
 
@@ -109,13 +123,19 @@ public class AuthService {
                 .email(user.getEmail())
                 .avatarUrl(user.getAvatarUrl())
                 .role(user.getRole().name())
+                .createdAt(user.getCreatedAt())
                 .build();
     }
 
     /**
      * Login/Register with Google OAuth2.
-     * If the user doesn't exist, create a new one.
-     * If the user exists (by googleId or email), log them in.
+     *
+     * Account linking strategy:
+     *  - If user found by googleId → just log in (no changes)
+     *  - If user found by email (LOCAL account) → LINK Google, set provider to BOTH
+     *    (preserves password login + adds Google login)
+     *  - If user found by email (already BOTH) → just log in, update avatar if needed
+     *  - If no user found → create new GOOGLE-only account
      */
     @Transactional
     public AuthResponse googleLogin(GoogleLoginRequest request) {
@@ -126,20 +146,27 @@ public class AuthService {
         String name = (String) payload.get("name");
         String pictureUrl = (String) payload.get("picture");
 
-        // Try to find existing user by Google ID first, then by email
+        // 1. Try to find existing user by Google ID (already linked)
         User user = userRepository.findByGoogleId(googleId)
                 .orElseGet(() -> userRepository.findByEmail(email)
                         .map(existingUser -> {
-                            // Link Google account to existing local user
+                            // 2. Found by email — link Google to existing account
                             existingUser.setGoogleId(googleId);
-                            existingUser.setAuthProvider(AuthProvider.GOOGLE);
+
+                            // If LOCAL user → upgrade to BOTH (keep password login)
+                            // If already BOTH → no change needed
+                            if (existingUser.getAuthProvider() == AuthProvider.LOCAL) {
+                                existingUser.setAuthProvider(AuthProvider.BOTH);
+                                log.info("Linked Google account to existing LOCAL user: {}", email);
+                            }
+
                             if (existingUser.getAvatarUrl() == null) {
                                 existingUser.setAvatarUrl(pictureUrl);
                             }
                             return userRepository.save(existingUser);
                         })
                         .orElseGet(() -> {
-                            // Create new user from Google info
+                            // 3. No existing user — create new Google-only account
                             User newUser = User.builder()
                                     .email(email)
                                     .username(generateUniqueUsername(name))
@@ -177,6 +204,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .avatarUrl(user.getAvatarUrl())
                 .role(user.getRole().name())
+                .createdAt(user.getCreatedAt())
                 .build();
     }
 
@@ -195,6 +223,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .avatarUrl(user.getAvatarUrl())
                 .role(user.getRole().name())
+                .createdAt(user.getCreatedAt())
                 .build();
     }
 
