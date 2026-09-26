@@ -28,6 +28,8 @@ public class SecurityConfig {
             "/auth/**",
             "/interviews/**",
             "/api/interviews/**",
+            "/evaluations/**",
+            "/api/evaluations/**",
             "/ai/**",
             "/api/ai/**",
             "/actuator/health",

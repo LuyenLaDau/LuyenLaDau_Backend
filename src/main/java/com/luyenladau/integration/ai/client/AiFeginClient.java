@@ -7,6 +7,7 @@ import com.luyenladau.common.dto.request.ai.InterviewTurnAiRequest;
 import com.luyenladau.common.dto.request.ai.ScenarioARequest;
 import com.luyenladau.common.dto.request.ai.ScenarioBRequest;
 import com.luyenladau.common.dto.resposne.ai.CvParseAiResponse;
+import com.luyenladau.common.dto.resposne.ai.CvRateAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewFinalizeAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewStartAiResponse;
 import com.luyenladau.common.dto.resposne.ai.InterviewTurnAiResponse;
@@ -47,6 +48,18 @@ public interface AiFeginClient {
     @PostMapping(value = "mock-interview/parse-cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     CvParseAiResponse parseCv(@RequestPart("file") MultipartFile file);
 
+    /**
+     * Calls Python AI Service to evaluate CV against target role and JD.
+     * Uses multipart/form-data with file, target_role, job_description.
+     */
+    @PostMapping(value = "evaluate/cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    CvRateAiResponse rateCv(
+            @RequestPart("file") MultipartFile file,
+            @RequestPart("target_role") String targetRole,
+            @RequestPart(value = "job_description", required = false) String jobDescription
+    );
+
 }
+
 
 
