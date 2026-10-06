@@ -203,31 +203,36 @@ public class InterviewService {
         String role = session.getTargetRole() != null ? session.getTargetRole() : "Backend Software Engineer";
         String level = session.getSeniorityLevel() != null ? session.getSeniorityLevel().name().toLowerCase() : "junior";
 
-        // 3. Call AI Microservice with fallback handling
-        InterviewTurnAiRequest aiRequest = InterviewTurnAiRequest.builder()
-                .persona(session.getPersona().getCode().toLowerCase())
-                .targetRole(role)
-                .seniorityLevel(level)
-                .history(history)
-                .candidateAnswer(request.getCandidateAnswer())
-                .jobDescription(session.getJobDescription())
-                .build();
-
-        InterviewTurnAiResponse aiResponse;
-        try {
-            aiResponse = aiFeignClient.processInterviewTurn(aiRequest);
-        } catch (Exception e) {
-            log.error("AI Microservice process turn failed, applying fallback response: {}", e.getMessage());
-            aiResponse = InterviewTurnAiResponse.builder()
-                    .status("fallback")
-                    .personaUsed(session.getPersona().getCode())
-                    .interviewerReply("Cảm ơn câu trả lời của bạn. Bạn có thể chia sẻ sâu hơn về một thách thức kỹ thuật cụ thể mà bạn đã từng giải quyết?")
-                    .isFollowup(true)
+        // 3. Determine Persona Reply (use streamed reply if provided by WebSocket/Frontend, else call AI)
+        String replyText;
+        if (request.getPersonaReply() != null && !request.getPersonaReply().trim().isEmpty()) {
+            replyText = request.getPersonaReply().trim();
+        } else {
+            InterviewTurnAiRequest aiRequest = InterviewTurnAiRequest.builder()
+                    .persona(session.getPersona().getCode().toLowerCase())
+                    .targetRole(role)
+                    .seniorityLevel(level)
+                    .history(history)
+                    .candidateAnswer(request.getCandidateAnswer())
+                    .jobDescription(session.getJobDescription())
                     .build();
-        }
 
-        String replyText = aiResponse.getInterviewerReply() != null ? aiResponse.getInterviewerReply()
-                : "Cảm ơn bạn đã phản hồi. Chúng ta hãy chuyển sang chủ đề tiếp theo.";
+            InterviewTurnAiResponse aiResponse;
+            try {
+                aiResponse = aiFeignClient.processInterviewTurn(aiRequest);
+            } catch (Exception e) {
+                log.error("AI Microservice process turn failed, applying fallback response: {}", e.getMessage());
+                aiResponse = InterviewTurnAiResponse.builder()
+                        .status("fallback")
+                        .personaUsed(session.getPersona().getCode())
+                        .interviewerReply("Cảm ơn câu trả lời của bạn. Bạn có thể chia sẻ sâu hơn về một thách thức kỹ thuật cụ thể mà bạn đã từng giải quyết?")
+                        .isFollowup(true)
+                        .build();
+            }
+
+            replyText = aiResponse.getInterviewerReply() != null ? aiResponse.getInterviewerReply()
+                    : "Cảm ơn bạn đã phản hồi. Chúng ta hãy chuyển sang chủ đề tiếp theo.";
+        }
 
         // 4. Save Persona Response
         SessionMessage personaReply = SessionMessage.builder()
