@@ -67,3 +67,10 @@ code-execution:
     max-timeout-seconds: ${DOCKER_MAX_TIMEOUT:30}
     max-output-bytes: ${DOCKER_MAX_OUTPUT_BYTES:1048576}
     workspace-dir: /workspace
+
+# Cloudinary Configuration for Direct Presigned Uploads
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+  api-key: ${CLOUDINARY_API_KEY:}
+  api-secret: ${CLOUDINARY_API_SECRET:}
+  folder: ${CLOUDINARY_FOLDER:cv_evaluations}

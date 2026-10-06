@@ -23,6 +23,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.luyenladau.domain.evaluation.dto.CvPresignUploadResponse;
+import com.luyenladau.integration.cloudinary.CloudinaryService;
 
 @Slf4j
 @Service
@@ -32,10 +34,15 @@ public class EvaluationService {
     private final AiFeginClient aiFeginClient;
     private final CvEvaluationRepository cvEvaluationRepository;
     private final ObjectMapper objectMapper;
+    private final CloudinaryService cloudinaryService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter
             .ofPattern("dd MMM yyyy")
             .withZone(ZoneId.systemDefault());
+
+    public CvPresignUploadResponse generateCvPresignUpload() {
+        return cloudinaryService.generatePresignedUpload();
+    }
 
     public ScenarioAResponse processScenarioAEvaluation(ScenarioARequest scenarioARequest) {
         return aiFeginClient.evaluateScenarioA(scenarioARequest);
@@ -46,6 +53,10 @@ public class EvaluationService {
     }
 
     public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, UUID userId) {
+        return rateCv(file, targetRole, jobDescription, null, userId);
+    }
+
+    public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, String fileUrl, UUID userId) {
         CvRateAiResponse aiResponse = aiFeginClient.rateCv(file, targetRole, jobDescription);
         if (aiResponse == null || !"success".equalsIgnoreCase(aiResponse.getStatus()) || aiResponse.getData() == null) {
             String msg = (aiResponse != null && aiResponse.getMessage() != null) ? aiResponse.getMessage() : "Lỗi khi AI phân tích CV";
@@ -85,6 +96,7 @@ public class EvaluationService {
                 .rubricsJson(rubricsJson)
                 .cvStructuredJson(cvStructuredJson)
                 .annotationsJson(annotationsJson)
+                .fileUrl(fileUrl)
                 .build();
 
         CvEvaluation saved = cvEvaluationRepository.save(evaluation);
@@ -104,6 +116,7 @@ public class EvaluationService {
                 .rubrics(data.getRubrics())
                 .cvStructured(data.getCvStructured())
                 .annotations(data.getAnnotations())
+                .fileUrl(saved.getFileUrl())
                 .createdAt(DATE_FORMATTER.format(saved.getCreatedAt()))
                 .build();
     }
@@ -188,6 +201,7 @@ public class EvaluationService {
                 .rubrics(rubrics)
                 .cvStructured(cvStructured)
                 .annotations(annotations)
+                .fileUrl(e.getFileUrl())
                 .createdAt(DATE_FORMATTER.format(e.getCreatedAt()))
                 .build();
     }

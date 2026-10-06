@@ -65,6 +65,9 @@ public class CvEvaluation {
     @Column(name = "annotations_json", columnDefinition = "TEXT")
     private String annotationsJson;
 
+    @Column(name = "file_url", length = 1000)
+    private String fileUrl;
+
     @Builder.Default
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();

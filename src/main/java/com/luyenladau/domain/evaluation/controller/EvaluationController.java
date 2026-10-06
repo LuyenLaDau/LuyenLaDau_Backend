@@ -7,6 +7,7 @@ import com.luyenladau.common.dto.resposne.ai.ScenarioAResponse;
 import com.luyenladau.common.dto.resposne.ai.ScenarioBResponse;
 import com.luyenladau.domain.evaluation.dto.CvEvaluationHistoryItemResponse;
 import com.luyenladau.domain.evaluation.dto.CvEvaluationResponse;
+import com.luyenladau.domain.evaluation.dto.CvPresignUploadResponse;
 import com.luyenladau.domain.evaluation.service.EvaluationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -24,6 +25,12 @@ public class EvaluationController {
 
     private final EvaluationService evaluationService;
 
+    @GetMapping("/cv/presign-upload")
+    public ApiResponse<CvPresignUploadResponse> getCvPresignUpload() {
+        CvPresignUploadResponse response = evaluationService.generateCvPresignUpload();
+        return ApiResponse.<CvPresignUploadResponse>builder().result(response).build();
+    }
+
     @PostMapping("/scenario-a")
     public ApiResponse<ScenarioAResponse> evaluateScenarioA(@RequestBody ScenarioARequest scenarioARequest){
         ScenarioAResponse response = evaluationService.processScenarioAEvaluation(scenarioARequest);
@@ -40,10 +47,11 @@ public class EvaluationController {
     public ApiResponse<CvEvaluationResponse> rateCv(
             @RequestPart("file") MultipartFile file,
             @RequestParam(value = "target_role", defaultValue = "Software Engineer") String targetRole,
-            @RequestParam(value = "job_description", required = false) String jobDescription
+            @RequestParam(value = "job_description", required = false) String jobDescription,
+            @RequestParam(value = "file_url", required = false) String fileUrl
     ) {
         UUID userId = getCurrentUserId();
-        CvEvaluationResponse response = evaluationService.rateCv(file, targetRole, jobDescription, userId);
+        CvEvaluationResponse response = evaluationService.rateCv(file, targetRole, jobDescription, fileUrl, userId);
         return ApiResponse.<CvEvaluationResponse>builder().result(response).build();
     }
 

@@ -25,5 +25,6 @@ public class CvEvaluationResponse {
     private Object rubrics;
     private Object cvStructured;
     private Object annotations;
+    private String fileUrl;
     private String createdAt;
 }
