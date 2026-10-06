@@ -60,6 +60,8 @@ public class SecurityConfig {
                         .requestMatchers("GET", "/api/problems", "/api/problems/{id}").permitAll()
                         // Allow polling submission results by ID (no sensitive data exposed)
                         .requestMatchers("GET", "/api/submissions/{id}").permitAll()
+                        // Admin endpoints require ADMIN role
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

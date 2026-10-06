@@ -36,6 +36,13 @@ public enum ErrorCode {
     PROBLEM_NOT_FOUND(2006, "Problem not found", HttpStatus.NOT_FOUND),
     NO_TEST_CASES(2007, "No test cases found for this problem", HttpStatus.BAD_REQUEST),
 
+    // Admin
+    CANNOT_DELETE_SELF(1200, "Cannot delete your own account", HttpStatus.BAD_REQUEST),
+    CANNOT_CHANGE_OWN_ROLE(1201, "Cannot change your own role", HttpStatus.BAD_REQUEST),
+
+    PROBLEM_CODE_ALREADY_EXISTS(1202, "Problem code already exists", HttpStatus.CONFLICT),
+    INVALID_DIFFICULTY(1203, "Invalid difficulty value", HttpStatus.BAD_REQUEST),
+
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),
     ;

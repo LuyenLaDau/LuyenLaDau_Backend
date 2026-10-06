@@ -3,6 +3,7 @@ package com.luyenladau.domain.codeexecution.controller;
 import com.luyenladau.common.dto.request.codeexecution.SubmissionRequest;
 import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.SubmissionResponse;
+import com.luyenladau.domain.auth.repository.UserRepository;
 import com.luyenladau.domain.codeexecution.service.SubmissionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 public class SubmissionController {
 
     private final SubmissionService submissionService;
+    private final UserRepository userRepository;
 
     /**
      * POST /api/submissions — Submit code for execution.
@@ -29,16 +31,13 @@ public class SubmissionController {
             Authentication authentication,
             HttpServletRequest httpRequest) {
 
-        // Extract userId from authenticated user (null if anonymous)
+        // Extract userId from authenticated user (email → lookup)
         Long userId = null;
         if (authentication != null && authentication.isAuthenticated()) {
-            // Assuming the principal name is the user ID or can be resolved
-            try {
-                userId = Long.parseLong(authentication.getName());
-            } catch (NumberFormatException e) {
-                // Principal is not a numeric ID — could be username/email
-                userId = null;
-            }
+            String email = authentication.getName();
+            userId = userRepository.findByEmail(email)
+                    .map(user -> user.getId())
+                    .orElse(null);
         }
 
         String clientIp = getClientIp(httpRequest);

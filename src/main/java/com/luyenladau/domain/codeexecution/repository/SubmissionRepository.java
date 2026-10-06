@@ -42,4 +42,14 @@ public interface SubmissionRepository extends JpaRepository<Submission, String> 
      * Find the latest submission for a problem by a user.
      */
     java.util.Optional<Submission> findFirstByProblemIdAndUserIdOrderByCreatedAtDesc(Long problemId, Long userId);
+
+    /**
+     * Delete all submissions for a given problem (cascade delete when problem is removed).
+     */
+    void deleteByProblemId(Long problemId);
+
+    /**
+     * Delete all submissions by a given user (cascade delete when user is removed).
+     */
+    void deleteByUserId(Long userId);
 }

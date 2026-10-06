@@ -5,6 +5,7 @@ import com.luyenladau.common.dto.request.codeexecution.SubmitCodeRequest;
 import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.ProblemResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.SubmissionResponse;
+import com.luyenladau.domain.auth.repository.UserRepository;
 import com.luyenladau.domain.codeexecution.service.JudgeService;
 import com.luyenladau.domain.codeexecution.service.ProblemService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +28,7 @@ public class ProblemController {
 
     private final ProblemService problemService;
     private final JudgeService judgeService;
+    private final UserRepository userRepository;
 
     /**
      * GET /api/problems — List all problems (paginated, filterable).
@@ -145,13 +147,16 @@ public class ProblemController {
 
     // ── Helpers ──────────────────────────────────────────────
 
+    /**
+     * Extract userId from Authentication.
+     * authentication.getName() returns email (JWT subject), so we look up the User entity.
+     */
     private Long extractUserId(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) return null;
-        try {
-            return Long.parseLong(authentication.getName());
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        String email = authentication.getName();
+        return userRepository.findByEmail(email)
+                .map(user -> user.getId())
+                .orElse(null);
     }
 
     private String getClientIp(HttpServletRequest request) {
