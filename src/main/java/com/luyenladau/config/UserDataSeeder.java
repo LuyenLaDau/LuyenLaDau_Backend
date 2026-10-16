@@ -11,11 +11,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-/**
- * Seeds the database with default user and admin accounts on first startup.
- * Skips accounts that already exist (by email).
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j

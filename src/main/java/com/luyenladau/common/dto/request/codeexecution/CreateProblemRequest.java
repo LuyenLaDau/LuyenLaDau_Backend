@@ -87,7 +87,6 @@ public class CreateProblemRequest {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class TestCaseItem {
-        @NotBlank(message = "Test case input is required")
         private String input;
 
         @NotBlank(message = "Expected output is required")

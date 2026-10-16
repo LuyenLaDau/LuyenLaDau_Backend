@@ -45,6 +45,9 @@ public enum ErrorCode {
 
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),
+
+    // Question Bank
+    QUESTION_NOT_FOUND(4001, "Question not found", HttpStatus.NOT_FOUND),
     ;
 
     ErrorCode(int code, String message, HttpStatusCode statusCode) {

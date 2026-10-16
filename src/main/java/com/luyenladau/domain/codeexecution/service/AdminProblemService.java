@@ -103,7 +103,7 @@ public class AdminProblemService {
             for (CreateProblemRequest.TestCaseItem tcItem : request.getTestCases()) {
                 TestCase tc = TestCase.builder()
                         .problem(problem)
-                        .input(tcItem.getInput())
+                        .input(tcItem.getInput() != null ? tcItem.getInput() : "")
                         .expectedOutput(tcItem.getExpectedOutput())
                         .isHidden(Boolean.TRUE.equals(tcItem.getIsHidden()))
                         .orderIndex(tcItem.getOrderIndex() != null ? tcItem.getOrderIndex() : 0)
@@ -184,7 +184,7 @@ public class AdminProblemService {
             for (CreateProblemRequest.TestCaseItem tcItem : request.getTestCases()) {
                 TestCase tc = TestCase.builder()
                         .problem(problem)
-                        .input(tcItem.getInput())
+                        .input(tcItem.getInput() != null ? tcItem.getInput() : "")
                         .expectedOutput(tcItem.getExpectedOutput())
                         .isHidden(Boolean.TRUE.equals(tcItem.getIsHidden()))
                         .orderIndex(tcItem.getOrderIndex() != null ? tcItem.getOrderIndex() : 0)
