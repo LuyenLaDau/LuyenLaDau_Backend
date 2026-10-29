@@ -88,7 +88,7 @@
       },
       {
         "input": "1 5 3 7 2\n9",
-        "expectedOutput": "1 3",
+        "expectedOutput": "3 4",
         "isHidden": true,
         "orderIndex": 4
       },

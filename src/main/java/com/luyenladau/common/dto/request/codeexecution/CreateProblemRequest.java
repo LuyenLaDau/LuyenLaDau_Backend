@@ -47,14 +47,19 @@ public class CreateProblemRequest {
     private Integer timeLimitSeconds;
 
     /** Boilerplate code per language key */
-    private Map<String, LanguageItem> languages;
+    @NotEmpty(message = "At least one programming language is required")
+    private Map<@Pattern(regexp = "^(python|java|cpp|javascript|go)$", message = "Unsupported language key") String,
+            @NotNull @Valid LanguageItem> languages;
 
     /** Test cases for this problem */
     @Valid
-    private List<TestCaseItem> testCases;
+    @NotEmpty(message = "At least one test case is required")
+    private List<@NotNull TestCaseItem> testCases;
 
     /** Display strings */
+    @Size(max = 20)
     private String acceptedRate;
+    @Size(max = 20)
     private String timeLimitDisplay;
 
     // ── Nested types ──
@@ -74,9 +79,14 @@ public class CreateProblemRequest {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class LanguageItem {
+        @NotBlank
         private String label;
+        @NotBlank
         private String filename;
+        @NotBlank
         private String monacoLanguage;
+        @NotBlank
+        @Size(max = 65536)
         private String code;
         private String solutionCode;
         private String ioCode;
@@ -89,7 +99,7 @@ public class CreateProblemRequest {
     public static class TestCaseItem {
         private String input;
 
-        @NotBlank(message = "Expected output is required")
+        @NotNull(message = "Expected output is required (use an empty string for no output)")
         private String expectedOutput;
 
         private Boolean isHidden;

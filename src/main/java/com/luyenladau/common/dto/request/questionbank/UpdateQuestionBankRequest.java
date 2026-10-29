@@ -1,6 +1,9 @@
 package com.luyenladau.common.dto.request.questionbank;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,14 +16,21 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UpdateQuestionBankRequest {
+    @Pattern(regexp = "(?s).*\\S.*", message = "Category must not be blank")
+    @Size(max = 100)
     private String category;
+    @Size(max = 100)
     private String domain;
+    @Pattern(regexp = "(?s).*\\S.*", message = "Level must not be blank")
+    @Size(max = 30)
     private String level;
+    @Pattern(regexp = "(?s).*\\S.*", message = "Question must not be blank")
     private String question;
+    @Pattern(regexp = "(?s).*\\S.*", message = "Answer must not be blank")
     private String answer;
 
     @JsonAlias({"target_roles"})
-    private List<String> targetRoles;
+    private List<@NotBlank String> targetRoles;
 
-    private List<String> skills;
+    private List<@NotBlank String> skills;
 }

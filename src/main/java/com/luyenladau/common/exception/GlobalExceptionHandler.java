@@ -8,12 +8,52 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.validation.FieldError;
 
 import java.util.Objects;
 
 @ControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ApiResponse<?>> handlingMethodValidation(HandlerMethodValidationException exception) {
+        if (exception.isForReturnValue()) {
+            return handlingUncategorizedException(exception);
+        }
+        java.util.Map<String, String> errors = new java.util.LinkedHashMap<>();
+        exception.getAllValidationResults().forEach(result -> {
+            String parameter = Objects.toString(result.getMethodParameter().getParameterName(), "request");
+            String path = parameter + (result.getContainerIndex() == null ? "" : "[" + result.getContainerIndex() + "]");
+            result.getResolvableErrors().forEach(error -> {
+                String key = path + (error instanceof FieldError field ? "." + field.getField() : "");
+                errors.putIfAbsent(key, Objects.toString(error.getDefaultMessage(), "Invalid value"));
+            });
+        });
+        return ResponseEntity.badRequest().body(ApiResponse.builder()
+                .code(ErrorCode.INVALID_REQUEST.getCode())
+                .message(errors.values().stream().findFirst().orElse("Validation failed"))
+                .result(errors).build());
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiResponse<?>> handlingInvalidParameter(MethodArgumentTypeMismatchException exception) {
+        return ResponseEntity.badRequest().body(ApiResponse.builder()
+                .code(ErrorCode.INVALID_REQUEST.getCode())
+                .message("Invalid request parameter: " + exception.getName())
+                .build());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ApiResponse<?>> handlingUnreadableRequest(HttpMessageNotReadableException exception) {
+        return ResponseEntity.badRequest().body(ApiResponse.builder()
+                .code(ErrorCode.INVALID_REQUEST.getCode())
+                .message("Invalid JSON request or field type")
+                .build());
+    }
 
     @ExceptionHandler(AppException.class)
     ResponseEntity<ApiResponse<?>> handlingCustomException(AppException appException) {

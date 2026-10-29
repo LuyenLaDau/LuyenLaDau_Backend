@@ -22,5 +22,5 @@ public interface SubmissionService {
      * @param submissionId the submission UUID
      * @return the submission response with current results
      */
-    SubmissionResponse getSubmission(String submissionId);
+    SubmissionResponse getSubmission(String submissionId, Long userId);
 }

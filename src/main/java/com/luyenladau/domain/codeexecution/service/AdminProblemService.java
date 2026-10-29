@@ -12,6 +12,7 @@ import com.luyenladau.domain.codeexecution.entity.Problem;
 import com.luyenladau.domain.codeexecution.entity.TestCase;
 import com.luyenladau.domain.codeexecution.repository.ProblemRepository;
 import com.luyenladau.domain.codeexecution.repository.SubmissionRepository;
+import com.luyenladau.domain.codeexecution.config.ExecutionLimits;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -32,6 +33,7 @@ public class AdminProblemService {
     private final ProblemRepository problemRepository;
     private final SubmissionRepository submissionRepository;
     private final ObjectMapper objectMapper;
+    private final ExecutionLimits executionLimits;
 
     /**
      * Paginated list of problems for admin (includes test case count).
@@ -39,7 +41,8 @@ public class AdminProblemService {
     @Transactional(readOnly = true)
     public Page<AdminProblemResponse> getProblems(String keyword, String difficulty, String category,
                                                    int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "created_at"));
+        if (page < 0 || size < 1 || size > 100) throw new AppException(ErrorCode.INVALID_REQUEST);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "created_at", "id"));
 
         String difficultyParam = null;
         if (difficulty != null && !difficulty.isBlank()) {
@@ -71,6 +74,7 @@ public class AdminProblemService {
      */
     @Transactional
     public AdminProblemResponse createProblem(CreateProblemRequest request) {
+        validateTimeLimit(request.getTimeLimitSeconds());
         // Validate unique code
         if (problemRepository.findByCode(request.getCode()).isPresent()) {
             throw new AppException(ErrorCode.PROBLEM_CODE_ALREADY_EXISTS);
@@ -92,7 +96,8 @@ public class AdminProblemService {
                 .description(request.getDescription())
                 .examples(serializeJson(request.getExamples()))
                 .constraints(serializeJson(request.getConstraints()))
-                .timeLimitSeconds(request.getTimeLimitSeconds() != null ? request.getTimeLimitSeconds() : 10)
+                .timeLimitSeconds(request.getTimeLimitSeconds() != null ? request.getTimeLimitSeconds()
+                        : Math.min(10, executionLimits.getMaximumTimeLimitSeconds()))
                 .boilerplateCode(serializeJson(request.getLanguages()))
                 .acceptedRate(request.getAcceptedRate())
                 .timeLimitDisplay(request.getTimeLimitDisplay())
@@ -106,7 +111,7 @@ public class AdminProblemService {
                         .input(tcItem.getInput() != null ? tcItem.getInput() : "")
                         .expectedOutput(tcItem.getExpectedOutput())
                         .isHidden(Boolean.TRUE.equals(tcItem.getIsHidden()))
-                        .orderIndex(tcItem.getOrderIndex() != null ? tcItem.getOrderIndex() : 0)
+                        .orderIndex(problem.getTestCases().size() + 1)
                         .build();
                 problem.getTestCases().add(tc);
             }
@@ -123,6 +128,7 @@ public class AdminProblemService {
      */
     @Transactional
     public AdminProblemResponse updateProblem(Long id, UpdateProblemRequest request) {
+        validateTimeLimit(request.getTimeLimitSeconds());
         Problem problem = problemRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
 
@@ -187,7 +193,7 @@ public class AdminProblemService {
                         .input(tcItem.getInput() != null ? tcItem.getInput() : "")
                         .expectedOutput(tcItem.getExpectedOutput())
                         .isHidden(Boolean.TRUE.equals(tcItem.getIsHidden()))
-                        .orderIndex(tcItem.getOrderIndex() != null ? tcItem.getOrderIndex() : 0)
+                        .orderIndex(problem.getTestCases().size() + 1)
                         .build();
                 problem.getTestCases().add(tc);
             }
@@ -215,6 +221,12 @@ public class AdminProblemService {
     }
 
     // ── Mapping helpers ──────────────────────────────────────
+
+    private void validateTimeLimit(Integer seconds) {
+        if (seconds != null && (seconds < 1 || seconds > executionLimits.getMaximumTimeLimitSeconds())) {
+            throw new AppException(ErrorCode.INVALID_TIME_LIMIT);
+        }
+    }
 
     private AdminProblemResponse toAdminListResponse(Problem p) {
         return AdminProblemResponse.builder()

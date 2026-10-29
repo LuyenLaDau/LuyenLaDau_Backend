@@ -13,6 +13,10 @@ import java.util.List;
 @Repository
 public interface SubmissionRepository extends JpaRepository<Submission, String> {
 
+    java.util.Optional<Submission> findByIdAndUserId(String id, Long userId);
+
+    List<Submission> findByProblemIdAndUserIdAndVerdictIsNotNullOrderByCreatedAtDesc(Long problemId, Long userId);
+
     /**
      * Find all submissions by user, ordered by creation time descending.
      */

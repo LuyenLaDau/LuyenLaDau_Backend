@@ -20,7 +20,8 @@ public class Judge0RestTemplateConfig {
     public RestTemplate restTemplate(RestTemplateBuilder builder, Judge0Config config) {
         return builder
                 .setConnectTimeout(Duration.ofSeconds(10))
-                .setReadTimeout(Duration.ofSeconds(config.getWaitTimeoutSeconds() + 5))
+                .setReadTimeout(Duration.ofSeconds(Math.max(config.getWaitTimeoutSeconds() + 5L,
+                        config.getMaxCpuTimeLimit() * 2L + 15)))
                 .build();
     }
 }

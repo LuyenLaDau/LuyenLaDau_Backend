@@ -2,16 +2,19 @@ package com.luyenladau.config;
 
 import com.luyenladau.domain.questionbank.entity.QuestionBank;
 import com.luyenladau.domain.questionbank.repository.QuestionBankRepository;
+import com.luyenladau.domain.questionbank.entity.QuestionBankSeedState;
+import com.luyenladau.domain.questionbank.repository.QuestionBankSeedStateRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
- * Seeds the question_bank table with sample data if the table is empty.
+ * Initializes sample questions once and preserves later admin edits/deletions.
  */
 @Slf4j
 @Component
@@ -20,10 +23,15 @@ import java.util.List;
 public class QuestionBankDataSeeder implements CommandLineRunner {
 
     private final QuestionBankRepository questionBankRepository;
+    private final QuestionBankSeedStateRepository seedStateRepository;
+    private static final String SEED_ID = "default-question-bank";
 
     @Override
+    @Transactional
     public void run(String... args) {
+        if (seedStateRepository.existsById(SEED_ID)) return;
         if (questionBankRepository.count() > 0) {
+            seedStateRepository.save(new QuestionBankSeedState(SEED_ID));
             log.info("Question bank already seeded — skipping.");
             return;
         }
@@ -153,6 +161,7 @@ public class QuestionBankDataSeeder implements CommandLineRunner {
         );
 
         questionBankRepository.saveAll(questions);
+        seedStateRepository.save(new QuestionBankSeedState(SEED_ID));
         log.info("Seeded {} question bank entries.", questions.size());
     }
 }

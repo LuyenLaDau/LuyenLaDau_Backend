@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -129,6 +130,7 @@ public class DockerExecutionEngine implements ExecutionEngine {
 
             return ExecutionResult.builder()
                     .status(SubmissionStatus.ERROR)
+                    .systemError(true)
                     .exitCode(-1)
                     .executionTimeMs(executionTimeMs)
                     .errorMessage("Execution engine error: " + e.getMessage())
@@ -204,39 +206,29 @@ public class DockerExecutionEngine implements ExecutionEngine {
 
     /**
      * Builds a shell script that:
-     * 1. Writes the source code to a file in /workspace
-     * 2. Pipes stdin (if any) and runs the compile+execute command
-     * 3. Uses timeout command for hard process-level timeout
+     * Writes source and stdin as separate files, then redirects stdin for the whole
+     * compile-and-run command. The caller enforces the container timeout.
      */
-    private String buildExecutionScript(SupportedLanguage language, String sourceCode, String stdin) {
+    String buildExecutionScript(SupportedLanguage language, String sourceCode, String stdin) {
         String fileName = getFileName(language);
         String filePath = config.getWorkspaceDir() + "/" + fileName;
-        String execCommand = language.getExecutionCommand(filePath);
+        String inputPath = config.getWorkspaceDir() + "/stdin.txt";
+        String execCommand = language.getExecutionCommand(shellQuote(filePath), shellQuote(config.getWorkspaceDir()));
+        // Base64 keeps arbitrary source/input out of shell syntax and preserves exact bytes.
+        // Redirect the entire compile-and-run group so Java/C++ receive stdin after compilation.
+        return "set -e\n"
+                + writeEncodedFile(filePath, sourceCode)
+                + writeEncodedFile(inputPath, stdin != null ? stdin : "")
+                + "( " + execCommand + " ) < " + shellQuote(inputPath) + "\n";
+    }
 
-        StringBuilder sb = new StringBuilder();
+    private String writeEncodedFile(String path, String content) {
+        String encoded = Base64.getEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8));
+        return "printf '%s' '" + encoded + "' | base64 -d > " + shellQuote(path) + "\n";
+    }
 
-        // Write source code to file using heredoc (handles special chars safely)
-        sb.append("cat > ").append(filePath).append(" << 'LUYENLADAU_EOF'\n");
-        sb.append(sourceCode);
-        if (!sourceCode.endsWith("\n")) {
-            sb.append("\n");
-        }
-        sb.append("LUYENLADAU_EOF\n");
-
-        // Execute with or without stdin
-        if (stdin != null && !stdin.isBlank()) {
-            // Pipe stdin via heredoc
-            sb.append("cat << 'LUYENLADAU_STDIN_EOF' | ").append(execCommand).append("\n");
-            sb.append(stdin);
-            if (!stdin.endsWith("\n")) {
-                sb.append("\n");
-            }
-            sb.append("LUYENLADAU_STDIN_EOF\n");
-        } else {
-            sb.append(execCommand).append("\n");
-        }
-
-        return sb.toString();
+    private String shellQuote(String value) {
+        return "'" + value.replace("'", "'\"'\"'") + "'";
     }
 
     /**

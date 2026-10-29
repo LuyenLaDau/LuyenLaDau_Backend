@@ -24,6 +24,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class QuestionBankService {
 
+    public static final int MAX_PAGE_SIZE = 100;
+
     private final QuestionBankRepository questionBankRepository;
 
     /**
@@ -31,12 +33,15 @@ public class QuestionBankService {
      */
     public Page<QuestionBankResponse> getQuestions(String category, String level, String domain,
                                                     String keyword, int page, int size) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
         String categoryParam = (category != null && !category.isBlank()) ? category.trim() : null;
         String levelParam = (level != null && !level.isBlank()) ? level.trim() : null;
         String domainParam = (domain != null && !domain.isBlank()) ? domain.trim() : null;
         String keywordParam = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "created_at"));
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "created_at", "id"));
         Page<QuestionBank> entities = questionBankRepository.findWithFilters(
                 categoryParam, levelParam, domainParam, keywordParam, pageable
         );
@@ -77,8 +82,8 @@ public class QuestionBankService {
      */
     @Transactional
     public java.util.List<QuestionBankResponse> batchCreateQuestions(java.util.List<CreateQuestionBankRequest> requests) {
-        if (requests == null || requests.isEmpty()) {
-            return java.util.Collections.emptyList();
+        if (requests == null || requests.isEmpty() || requests.size() > 100 || requests.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
         }
         java.util.List<QuestionBank> entities = requests.stream()
                 .map(req -> QuestionBank.builder()

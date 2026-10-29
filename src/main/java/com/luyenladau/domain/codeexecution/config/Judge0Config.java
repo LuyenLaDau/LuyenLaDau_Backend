@@ -40,6 +40,9 @@ public class Judge0Config {
      */
     private int defaultCpuTimeLimit = 10;
 
+    /** Maximum custom limit, kept in sync with the Judge0 server configuration. */
+    private int maxCpuTimeLimit = 60;
+
     /**
      * Default memory limit in KB for Judge0 submissions.
      */

@@ -27,8 +27,10 @@ x-judge0-common: &judge0-common
     - JUDGE0_AUTHN_TOKEN=luyenladau-judge0-secret-token-2026
     # ── Resource Limits ──
     - CPU_TIME_LIMIT=10
+    - MAX_CPU_TIME_LIMIT=${JUDGE0_MAX_CPU_TIME_LIMIT:-60}
     - CPU_EXTRA_TIME=2
     - WALL_TIME_LIMIT=20
+    - MAX_WALL_TIME_LIMIT=120
     - MEMORY_LIMIT=256000
     - MAX_PROCESSES_AND_OR_THREADS=64
     - ENABLE_NETWORK=false

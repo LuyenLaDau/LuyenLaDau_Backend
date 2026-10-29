@@ -35,6 +35,7 @@ public enum ErrorCode {
     EXECUTION_FAILED(2005, "Code execution failed unexpectedly", HttpStatus.INTERNAL_SERVER_ERROR),
     PROBLEM_NOT_FOUND(2006, "Problem not found", HttpStatus.NOT_FOUND),
     NO_TEST_CASES(2007, "No test cases found for this problem", HttpStatus.BAD_REQUEST),
+    INVALID_TIME_LIMIT(2008, "Time limit exceeds the configured execution engine range", HttpStatus.BAD_REQUEST),
 
     // Admin
     CANNOT_DELETE_SELF(1200, "Cannot delete your own account", HttpStatus.BAD_REQUEST),

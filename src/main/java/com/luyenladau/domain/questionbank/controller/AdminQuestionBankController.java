@@ -7,6 +7,8 @@ import com.luyenladau.common.dto.resposne.questionbank.QuestionBankFiltersRespon
 import com.luyenladau.common.dto.resposne.questionbank.QuestionBankResponse;
 import com.luyenladau.domain.questionbank.service.QuestionBankService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -96,7 +98,8 @@ public class AdminQuestionBankController {
      */
     @PostMapping("/batch")
     public ResponseEntity<ApiResponse<List<QuestionBankResponse>>> batchCreateQuestions(
-            @Valid @RequestBody List<CreateQuestionBankRequest> requests) {
+            @Valid @RequestBody @Size(min = 1, max = 100, message = "Import must contain between 1 and 100 questions")
+            List<@NotNull(message = "Question must not be null") @Valid CreateQuestionBankRequest> requests) {
 
         List<QuestionBankResponse> createdList = questionBankService.batchCreateQuestions(requests);
         return ResponseEntity.status(HttpStatus.CREATED).body(

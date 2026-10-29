@@ -54,6 +54,7 @@ code-execution:
     wait-timeout-seconds: 30
     max-output-bytes: 1048576
     default-cpu-time-limit: 10
+    max-cpu-time-limit: ${JUDGE0_MAX_CPU_TIME_LIMIT:60}
     default-memory-limit-kb: 256000
     use-base64: true
 
@@ -64,7 +65,7 @@ code-execution:
     cpu-count: ${DOCKER_CPU_COUNT:1}
     pids-limit: ${DOCKER_PIDS_LIMIT:64}
     default-timeout-seconds: ${DOCKER_DEFAULT_TIMEOUT:10}
-    max-timeout-seconds: ${DOCKER_MAX_TIMEOUT:30}
+    max-timeout-seconds: ${DOCKER_MAX_TIMEOUT:60}
     max-output-bytes: ${DOCKER_MAX_OUTPUT_BYTES:1048576}
     workspace-dir: /workspace
 

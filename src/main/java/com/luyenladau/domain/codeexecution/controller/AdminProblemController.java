@@ -5,6 +5,7 @@ import com.luyenladau.common.dto.request.codeexecution.UpdateProblemRequest;
 import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.AdminProblemResponse;
 import com.luyenladau.domain.codeexecution.service.AdminProblemService;
+import com.luyenladau.domain.codeexecution.config.ExecutionLimits;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,14 @@ import java.util.Map;
 public class AdminProblemController {
 
     private final AdminProblemService adminProblemService;
+    private final ExecutionLimits executionLimits;
+
+    @GetMapping("/limits")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> getLimits() {
+        return ResponseEntity.ok(ApiResponse.<Map<String, Integer>>builder()
+                .result(Map.of("maxTimeLimitSeconds", executionLimits.getMaximumTimeLimitSeconds()))
+                .build());
+    }
 
     /**
      * GET /admin/problems?keyword=...&difficulty=...&category=...&page=0&size=10

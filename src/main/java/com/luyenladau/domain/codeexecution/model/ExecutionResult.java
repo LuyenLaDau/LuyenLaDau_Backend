@@ -23,4 +23,7 @@ public class ExecutionResult {
     private Integer exitCode;
     private Long executionTimeMs;
     private String errorMessage;
+
+    /** Infrastructure failure, distinct from an error in the submitted program. */
+    private boolean systemError;
 }

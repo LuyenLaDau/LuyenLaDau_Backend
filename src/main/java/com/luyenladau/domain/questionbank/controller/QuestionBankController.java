@@ -9,6 +9,7 @@ import com.luyenladau.domain.questionbank.service.QuestionBankService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -56,6 +57,7 @@ public class QuestionBankController {
      * POST /question-bank
      */
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<QuestionBankResponse> createQuestion(
             @Valid @RequestBody CreateQuestionBankRequest request
     ) {
@@ -69,6 +71,7 @@ public class QuestionBankController {
      * PUT /question-bank/{id}
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<QuestionBankResponse> updateQuestion(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateQuestionBankRequest request
@@ -83,6 +86,7 @@ public class QuestionBankController {
      * DELETE /question-bank/{id}
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> deleteQuestion(@PathVariable UUID id) {
         questionBankService.deleteQuestion(id);
         return ApiResponse.<Void>builder()

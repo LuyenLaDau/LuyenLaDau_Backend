@@ -5,6 +5,8 @@ import com.luyenladau.common.enums.Difficulty;
 import com.luyenladau.domain.codeexecution.entity.Problem;
 import com.luyenladau.domain.codeexecution.entity.TestCase;
 import com.luyenladau.domain.codeexecution.repository.ProblemRepository;
+import com.luyenladau.domain.codeexecution.entity.ProblemSeedState;
+import com.luyenladau.domain.codeexecution.repository.ProblemSeedStateRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -17,9 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Seeds the database with coding problems on first startup.
- * Reads problem definitions from db/seed/problems.json.
- * Skips problems that already exist (by code).
+ * Initializes an empty database once from db/seed/problems.json.
+ * Existing installations and later admin edits/deletions are preserved.
  */
 @Component
 @RequiredArgsConstructor
@@ -28,10 +29,19 @@ public class ProblemDataSeeder implements CommandLineRunner {
 
     private final ProblemRepository problemRepository;
     private final ObjectMapper objectMapper;
+    private final ProblemSeedStateRepository seedStateRepository;
+    private static final String SEED_ID = "default-coding-problems";
 
     @Override
     @Transactional
     public void run(String... args) throws Exception {
+        if (seedStateRepository.existsById(SEED_ID)) return;
+        // Adopt existing installations without restoring deleted defaults or overwriting edits.
+        if (problemRepository.count() > 0) {
+            repairLegacyTwoSumTest();
+            seedStateRepository.save(new ProblemSeedState(SEED_ID));
+            return;
+        }
         ClassPathResource resource = new ClassPathResource("db/seed/problems.json");
         if (!resource.exists()) {
             log.warn("Seed file db/seed/problems.json not found — skipping seeding.");
@@ -43,68 +53,9 @@ public class ProblemDataSeeder implements CommandLineRunner {
                     objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
 
             int created = 0;
-            int updated = 0;
             for (Map<String, Object> pMap : problems) {
-                String code = (String) pMap.get("code");
-                var existingOpt = problemRepository.findByCode(code);
-
-                if (existingOpt.isPresent()) {
-                    // Fully sync existing problem with seed data
-                    Problem existing = existingOpt.get();
-                    boolean changed = false;
-
-                    // Update boilerplate code
-                    String newBoilerplate = objectMapper.writeValueAsString(pMap.get("languages"));
-                    if (!newBoilerplate.equals(existing.getBoilerplateCode())) {
-                        existing.setBoilerplateCode(newBoilerplate);
-                        changed = true;
-                    }
-
-                    // Update description, examples, constraints
-                    String newDescription = (String) pMap.get("description");
-                    if (newDescription != null && !newDescription.equals(existing.getDescription())) {
-                        existing.setDescription(newDescription);
-                        changed = true;
-                    }
-                    String newExamples = objectMapper.writeValueAsString(pMap.get("examples"));
-                    if (!newExamples.equals(existing.getExamples())) {
-                        existing.setExamples(newExamples);
-                        changed = true;
-                    }
-                    String newConstraints = objectMapper.writeValueAsString(pMap.get("constraints"));
-                    if (!newConstraints.equals(existing.getConstraints())) {
-                        existing.setConstraints(newConstraints);
-                        changed = true;
-                    }
-
-                    // Rebuild test cases from seed data
-                    @SuppressWarnings("unchecked")
-                    List<Map<String, Object>> seedTestCases = (List<Map<String, Object>>) pMap.get("testCases");
-                    if (seedTestCases != null) {
-                        existing.getTestCases().clear();
-                        for (Map<String, Object> tcMap : seedTestCases) {
-                            TestCase tc = TestCase.builder()
-                                    .problem(existing)
-                                    .input((String) tcMap.get("input"))
-                                    .expectedOutput((String) tcMap.get("expectedOutput"))
-                                    .isHidden(Boolean.TRUE.equals(tcMap.get("isHidden")))
-                                    .orderIndex((Integer) tcMap.getOrDefault("orderIndex", 0))
-                                    .build();
-                            existing.getTestCases().add(tc);
-                        }
-                        changed = true;
-                    }
-
-                    if (changed) {
-                        problemRepository.save(existing);
-                        updated++;
-                        log.info("Updated problem: {} — {}", code, existing.getTitle());
-                    }
-                    continue;
-                }
-
                 Problem problem = Problem.builder()
-                        .code(code)
+                        .code((String) pMap.get("code"))
                         .title((String) pMap.get("title"))
                         .difficulty(Difficulty.valueOf(((String) pMap.get("difficulty")).toUpperCase()))
                         .category((String) pMap.get("category"))
@@ -134,16 +85,26 @@ public class ProblemDataSeeder implements CommandLineRunner {
 
                 problemRepository.save(problem);
                 created++;
-                log.info("Seeded problem: {} — {}", code, problem.getTitle());
+                log.info("Seeded problem: {} — {}", problem.getCode(), problem.getTitle());
             }
 
-            if (created > 0 || updated > 0) {
-                log.info("✅ Seeded {} new, updated {} existing problem(s).", created, updated);
-            } else {
-                log.info("All problems already seeded — nothing to do.");
-            }
-        } catch (Exception e) {
-            log.error("Failed to seed problems: {}", e.getMessage(), e);
+            seedStateRepository.save(new ProblemSeedState(SEED_ID));
+            log.info("Seeded {} coding problems on first initialization.", created);
         }
+    }
+
+    /** Correct only the known invalid seed answer; leave all other admin data intact. */
+    private void repairLegacyTwoSumTest() {
+        problemRepository.findByCode("#001").ifPresent(problem -> {
+            boolean repaired = false;
+            for (TestCase test : problem.getTestCases()) {
+                if ("1 5 3 7 2\n9".equals(test.getInput().replace("\r\n", "\n"))
+                        && "1 3".equals(test.getExpectedOutput().trim())) {
+                    test.setExpectedOutput("3 4");
+                    repaired = true;
+                }
+            }
+            if (repaired) problemRepository.save(problem);
+        });
     }
 }

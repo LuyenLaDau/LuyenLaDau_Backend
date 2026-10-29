@@ -3,6 +3,7 @@ package com.luyenladau.config;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -30,8 +31,6 @@ public class SecurityConfig {
             "/api/interviews/**",
             "/evaluations/**",
             "/api/evaluations/**",
-            "/question-bank/**",
-            "/api/question-bank/**",
             "/ai/**",
             "/api/ai/**",
             "/actuator/health",
@@ -60,10 +59,11 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        // Reading the question bank is public; every mutation requires ADMIN.
+                        .requestMatchers(HttpMethod.GET, "/question-bank/**", "/api/question-bank/**").permitAll()
+                        .requestMatchers("/question-bank/**", "/api/question-bank/**").hasRole("ADMIN")
                         // Problem browsing is public; run/submit/history require auth
-                        .requestMatchers("GET", "/api/problems", "/api/problems/{id}").permitAll()
-                        // Allow polling submission results by ID (no sensitive data exposed)
-                        .requestMatchers("GET", "/api/submissions/{id}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/problems", "/api/problems/{id}").permitAll()
                         // Admin endpoints require ADMIN role
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

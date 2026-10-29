@@ -5,6 +5,8 @@ import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.SubmissionResponse;
 import com.luyenladau.domain.auth.repository.UserRepository;
 import com.luyenladau.domain.codeexecution.service.SubmissionService;
+import com.luyenladau.common.exception.AppException;
+import com.luyenladau.common.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,8 +58,15 @@ public class SubmissionController {
      * GET /api/submissions/{id} — Get submission details and results (poll fallback).
      */
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<SubmissionResponse>> getSubmission(@PathVariable String id) {
-        SubmissionResponse response = submissionService.getSubmission(id);
+    public ResponseEntity<ApiResponse<SubmissionResponse>> getSubmission(
+            @PathVariable String id, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        Long userId = userRepository.findByEmail(authentication.getName())
+                .map(user -> user.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.UNAUTHORIZED));
+        SubmissionResponse response = submissionService.getSubmission(id, userId);
 
         return ResponseEntity.ok(
                 ApiResponse.<SubmissionResponse>builder()

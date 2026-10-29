@@ -144,7 +144,11 @@ public class JudgeService {
                 boolean testPassed = false;
                 Verdict testVerdict;
 
-                if (execResult.getStatus() == SubmissionStatus.TIMEOUT) {
+                if (execResult.isSystemError() || execResult.getStatus() == null ||
+                        execResult.getStatus() == SubmissionStatus.PENDING ||
+                        execResult.getStatus() == SubmissionStatus.RUNNING) {
+                    testVerdict = Verdict.SYSTEM_ERROR;
+                } else if (execResult.getStatus() == SubmissionStatus.TIMEOUT) {
                     testVerdict = Verdict.TIME_LIMIT_EXCEEDED;
                 } else if (execResult.getStatus() == SubmissionStatus.COMPILE_ERROR) {
                     testVerdict = Verdict.COMPILE_ERROR;
@@ -167,7 +171,7 @@ public class JudgeService {
                 }
 
                 if (testPassed) passed++;
-                if (!testPassed && finalVerdict == Verdict.ACCEPTED) {
+                if (testVerdict == Verdict.SYSTEM_ERROR || (!testPassed && finalVerdict == Verdict.ACCEPTED)) {
                     finalVerdict = testVerdict;
                 }
 
@@ -175,11 +179,11 @@ public class JudgeService {
                         .testCaseId(tc.getId())
                         .orderIndex(tc.getOrderIndex())
                         .passed(testPassed)
-                        .input(tc.getIsHidden() ? "[Hidden]" : tc.getInput())
-                        .expectedOutput(tc.getIsHidden() ? "[Hidden]" : tc.getExpectedOutput())
-                        .actualOutput(tc.getIsHidden() ? "[Hidden]" : (execResult.getStdout() != null ? execResult.getStdout().trim() : ""))
+                        .input(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getInput())
+                        .expectedOutput(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getExpectedOutput())
+                        .actualOutput(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : (execResult.getStdout() != null ? execResult.getStdout().trim() : ""))
                         .executionTimeMs(execResult.getExecutionTimeMs())
-                        .errorMessage(execResult.getErrorMessage())
+                        .errorMessage(testErrorMessage(tc, execResult, testVerdict))
                         .build());
 
             } catch (Exception e) {
@@ -189,16 +193,16 @@ public class JudgeService {
                         .testCaseId(tc.getId())
                         .orderIndex(tc.getOrderIndex())
                         .passed(false)
-                        .input(tc.getIsHidden() ? "[Hidden]" : tc.getInput())
-                        .expectedOutput(tc.getIsHidden() ? "[Hidden]" : tc.getExpectedOutput())
+                        .input(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getInput())
+                        .expectedOutput(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getExpectedOutput())
                         .actualOutput("")
-                        .errorMessage("System error: " + e.getMessage())
+                        .errorMessage("Execution service unavailable. Please try again.")
                         .build());
             }
         }
 
         // Update submission with results
-        submission.setStatus(SubmissionStatus.SUCCESS);
+        submission.setStatus(finalVerdict == Verdict.SYSTEM_ERROR ? SubmissionStatus.ERROR : SubmissionStatus.SUCCESS);
         submission.setVerdict(finalVerdict);
         submission.setTestsPassed(passed);
         submission.setTotalTests(testCases.size());
@@ -225,13 +229,25 @@ public class JudgeService {
      */
     @Transactional(readOnly = true)
     public List<SubmissionResponse> getSubmissionHistory(Long problemId, Long userId) {
-        return submissionRepository.findByProblemIdAndUserIdOrderByCreatedAtDesc(problemId, userId)
+        if (userId == null) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return submissionRepository.findByProblemIdAndUserIdAndVerdictIsNotNullOrderByCreatedAtDesc(problemId, userId)
                 .stream()
                 .map(SubmissionMapper::toSummaryResponse)
                 .toList();
     }
 
     // ── Helpers ──────────────────────────────────────────────
+
+    private String testErrorMessage(TestCase testCase, ExecutionResult result, Verdict verdict) {
+        if (verdict == Verdict.SYSTEM_ERROR) {
+            return "Execution service unavailable. Please try again.";
+        }
+        if (Boolean.TRUE.equals(testCase.getIsHidden())) return null;
+        if (result.getErrorMessage() != null) return result.getErrorMessage();
+        return verdict == Verdict.COMPILE_ERROR || verdict == Verdict.RUNTIME_ERROR ? result.getStderr() : null;
+    }
 
     private SupportedLanguage resolveLanguage(String langName) {
         try {

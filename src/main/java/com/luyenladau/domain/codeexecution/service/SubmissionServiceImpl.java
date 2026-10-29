@@ -63,8 +63,11 @@ public class SubmissionServiceImpl implements SubmissionService {
 
     @Override
     @Transactional(readOnly = true)
-    public SubmissionResponse getSubmission(String submissionId) {
-        Submission submission = submissionRepository.findById(submissionId)
+    public SubmissionResponse getSubmission(String submissionId, Long userId) {
+        if (userId == null) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        Submission submission = submissionRepository.findByIdAndUserId(submissionId, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
 
         return SubmissionMapper.toDetailResponse(submission);

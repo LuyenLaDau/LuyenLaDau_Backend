@@ -29,7 +29,7 @@ public class DockerExecutionConfig {
     private int defaultTimeoutSeconds = 10;
 
     /** Maximum allowed timeout in seconds */
-    private int maxTimeoutSeconds = 30;
+    private int maxTimeoutSeconds = 60;
 
     /** Maximum output size in bytes (stdout + stderr) */
     private int maxOutputBytes = 1_048_576; // 1 MB

@@ -16,6 +16,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Judge0-based execution engine.
@@ -72,6 +73,7 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
             if (response.getBody() == null) {
                 return ExecutionResult.builder()
                         .status(SubmissionStatus.ERROR)
+                        .systemError(true)
                         .exitCode(-1)
                         .executionTimeMs(executionTimeMs)
                         .errorMessage("Judge0 returned empty response")
@@ -87,6 +89,7 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
 
             return ExecutionResult.builder()
                     .status(SubmissionStatus.ERROR)
+                    .systemError(true)
                     .exitCode(-1)
                     .executionTimeMs(executionTimeMs)
                     .errorMessage("Judge0 API error: " + e.getMessage())
@@ -102,7 +105,9 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
                                                String stdin, int timeLimitSeconds) {
         Map<String, Object> request = new HashMap<>();
         request.put("language_id", language.getJudge0LanguageId());
-        request.put("cpu_time_limit", Math.min(timeLimitSeconds, config.getDefaultCpuTimeLimit()));
+        int cpuTimeLimit = Math.max(1, Math.min(timeLimitSeconds, Math.min(60, config.getMaxCpuTimeLimit())));
+        request.put("cpu_time_limit", cpuTimeLimit);
+        request.put("wall_time_limit", cpuTimeLimit * 2);
         request.put("memory_limit", config.getDefaultMemoryLimitKb());
 
         if (config.isUseBase64()) {
@@ -135,6 +140,10 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
 
         // Map Judge0 status ID to our SubmissionStatus
         SubmissionStatus status = mapStatus(response.getStatus());
+        boolean systemError = response.getStatus() == null || switch (response.getStatus().getId()) {
+            case 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14 -> false;
+            default -> true;
+        };
 
         // Parse execution time from Judge0 (returns as string like "0.01")
         if (response.getTime() != null) {
@@ -152,12 +161,14 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
 
         return ExecutionResult.builder()
                 .status(status)
+                .systemError(systemError)
                 .stdout(stdout != null ? stdout : "")
                 .stderr(fullStderr)
                 .exitCode(response.getExitCode())
                 .executionTimeMs(executionTimeMs)
-                .errorMessage(status == SubmissionStatus.ERROR || status == SubmissionStatus.COMPILE_ERROR
-                        ? fullStderr : null)
+                .errorMessage(systemError
+                        ? "Execution service unavailable. Please try again."
+                        : status == SubmissionStatus.ERROR || status == SubmissionStatus.COMPILE_ERROR ? fullStderr : null)
                 .build();
     }
 
@@ -174,11 +185,11 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
         if (status == null) return SubmissionStatus.ERROR;
 
         return switch (status.getId()) {
-            case 1, 2 -> SubmissionStatus.RUNNING;
             case 3 -> SubmissionStatus.SUCCESS;
             case 5 -> SubmissionStatus.TIMEOUT;
             case 6 -> SubmissionStatus.COMPILE_ERROR;
-            default -> SubmissionStatus.ERROR; // 4, 7-14
+            // Unfinished, internal, unknown and program errors are distinguished by systemError.
+            default -> SubmissionStatus.ERROR;
         };
     }
 
@@ -200,14 +211,14 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
 
     private String encodeBase64(String input) {
         if (input == null) return null;
-        return Base64.getEncoder().encodeToString(input.getBytes());
+        return Base64.getEncoder().encodeToString(input.getBytes(StandardCharsets.UTF_8));
     }
 
     private String decodeBase64(String input) {
         if (input == null || input.isBlank()) return null;
         try {
             // Use MIME decoder to handle line breaks in Judge0's base64 output
-            return new String(Base64.getMimeDecoder().decode(input));
+            return new String(Base64.getMimeDecoder().decode(input), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             // Not valid base64, return as-is
             return input;
