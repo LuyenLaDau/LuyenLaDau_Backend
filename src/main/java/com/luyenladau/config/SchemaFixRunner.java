@@ -26,12 +26,8 @@ public class SchemaFixRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        try {
-            jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN password DROP NOT NULL");
-            log.info("Schema fix applied: users.password is now nullable (Google OAuth support)");
-        } catch (Exception e) {
-            // Column might already be nullable — that's fine
-            log.debug("Schema fix skipped (password column may already be nullable): {}", e.getMessage());
-        }
+        jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN password DROP NOT NULL");
+        jdbcTemplate.execute("ALTER TABLE interview_sessions ALTER COLUMN user_id DROP NOT NULL");
+        log.info("Nullable password and legacy interview owner constraints applied");
     }
 }

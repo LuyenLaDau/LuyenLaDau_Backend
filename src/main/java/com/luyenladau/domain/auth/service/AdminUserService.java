@@ -22,8 +22,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminUserService {
 
     private final UserRepository userRepository;
+    private final com.luyenladau.domain.auth.repository.AccountEmailJobRepository accountEmailJobs;
     private final RefreshTokenService refreshTokenService;
     private final SubmissionRepository submissionRepository;
+    private final com.luyenladau.domain.interview.repository.SessionMessageRepository messages;
+    private final com.luyenladau.domain.interview.repository.SessionFeedbackRepository feedbacks;
+    private final com.luyenladau.domain.interview.repository.InterviewSessionRepository interviews;
+    private final com.luyenladau.domain.evaluation.repository.CvEvaluationRepository evaluations;
 
     /**
      * Get paginated list of users with optional keyword search and role filter.
@@ -81,7 +86,7 @@ public class AdminUserService {
             throw new AppException(ErrorCode.CANNOT_CHANGE_OWN_ROLE);
         }
 
-        User targetUser = userRepository.findById(targetUserId)
+        User targetUser = userRepository.findLockedById(targetUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         Role roleEnum = Role.valueOf(newRole.toUpperCase());
@@ -109,12 +114,17 @@ public class AdminUserService {
             throw new AppException(ErrorCode.CANNOT_DELETE_SELF);
         }
 
-        User targetUser = userRepository.findById(targetUserId)
+        User targetUser = userRepository.findLockedById(targetUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         // Clean up related data before deleting user
+        accountEmailJobs.deleteByUserId(targetUserId);
         refreshTokenService.deleteByUser(targetUser);
         submissionRepository.deleteByUserId(targetUserId);
+        messages.deleteBySessionUserId(targetUserId);
+        feedbacks.deleteBySessionUserId(targetUserId);
+        interviews.deleteByUserId(targetUserId);
+        evaluations.deleteByUserId(targetUserId);
 
         userRepository.delete(targetUser);
 

@@ -12,6 +12,12 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InterviewTurnAiRequest {
+    @JsonProperty("session_id")
+    private String sessionId;
+    private String language;
+    private String phase;
+    @JsonProperty("remaining_seconds")
+    private Integer remainingSeconds;
     private String persona;
 
     @JsonProperty("target_role")

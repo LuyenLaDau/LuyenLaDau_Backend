@@ -6,6 +6,7 @@ import com.luyenladau.common.dto.request.auth.RefreshTokenRequest;
 import com.luyenladau.common.dto.request.auth.RegisterRequest;
 import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.auth.AuthResponse;
+import com.luyenladau.common.dto.resposne.auth.RegistrationResponse;
 import com.luyenladau.domain.auth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,12 +23,12 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
-        AuthResponse authResponse = authService.register(request);
+    public ResponseEntity<ApiResponse<RegistrationResponse>> register(@Valid @RequestBody RegisterRequest request) {
+        RegistrationResponse registration = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                ApiResponse.<AuthResponse>builder()
-                        .message("User registered successfully")
-                        .result(authResponse)
+                ApiResponse.<RegistrationResponse>builder()
+                        .message("Vui lòng nhập mã OTP được gửi qua email để hoàn tất đăng ký.")
+                        .result(registration)
                         .build()
         );
     }
@@ -77,6 +78,9 @@ public class AuthController {
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<AuthResponse>> getCurrentUser(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.UNAUTHORIZED);
+        }
         AuthResponse authResponse = authService.getCurrentUser(authentication.getName());
         return ResponseEntity.ok(
                 ApiResponse.<AuthResponse>builder()

@@ -8,5 +8,7 @@ import java.util.UUID;
 
 @Repository
 public interface SessionFeedbackRepository extends JpaRepository<SessionFeedback, UUID> {
+    java.util.List<SessionFeedback> findBySessionUserIdOrderByCreatedAtDesc(Long userId);
+    void deleteBySessionUserId(Long userId);
     Optional<SessionFeedback> findBySessionId(UUID sessionId);
 }

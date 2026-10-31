@@ -35,6 +35,7 @@ public class EvaluationService {
     private final CvEvaluationRepository cvEvaluationRepository;
     private final ObjectMapper objectMapper;
     private final CloudinaryService cloudinaryService;
+    private final java.util.Set<Long> scanningOwners = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter
             .ofPattern("dd MMM yyyy")
@@ -52,18 +53,44 @@ public class EvaluationService {
         return aiFeginClient.evaluateScenarioB(scenarioBRequest);
     }
 
-    public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, UUID userId) {
+    public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, Long userId) {
         return rateCv(file, targetRole, jobDescription, null, userId);
     }
 
-    public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, String fileUrl, UUID userId) {
-        CvRateAiResponse aiResponse = aiFeginClient.rateCv(file, targetRole, jobDescription);
+    public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, String fileUrl, Long userId) {
+        return rateCv(file, targetRole, jobDescription, fileUrl, userId, null);
+    }
+
+    public CvEvaluationResponse rateCv(MultipartFile file, String targetRole, String jobDescription, String fileUrl, Long userId, UUID requestId) {
+        if (userId == null) throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.UNAUTHORIZED);
+        if (!scanningOwners.add(userId)) throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE);
+        try { return rateCvOnce(file, targetRole, jobDescription, userId, requestId); }
+        finally { scanningOwners.remove(userId); }
+    }
+
+    private CvEvaluationResponse rateCvOnce(MultipartFile file, String targetRole, String jobDescription, Long userId, UUID requestId) {
+        if (userId == null) throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.UNAUTHORIZED);
+        String name = java.util.Objects.toString(file.getOriginalFilename(), "").toLowerCase(java.util.Locale.ROOT);
+        if (file.isEmpty() || file.getSize() > 10L * 1024 * 1024 || !(name.endsWith(".pdf") || name.endsWith(".docx"))) {
+            throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.INVALID_REQUEST);
+        }
+        if (requestId != null) {
+            var existing = cvEvaluationRepository.findByRequestIdAndUserId(requestId, userId);
+            if (existing.isPresent()) return getCvEvaluationDetail(existing.get().getId(), userId);
+        }
+        CvRateAiResponse aiResponse;
+        try { aiResponse = aiFeginClient.rateCv(file, targetRole, jobDescription); }
+        catch (Exception error) { throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE); }
         if (aiResponse == null || !"success".equalsIgnoreCase(aiResponse.getStatus()) || aiResponse.getData() == null) {
             String msg = (aiResponse != null && aiResponse.getMessage() != null) ? aiResponse.getMessage() : "Lỗi khi AI phân tích CV";
-            throw new RuntimeException(msg);
+            throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE);
         }
 
         CvRateAiResponse.CvRateData data = aiResponse.getData();
+        if (!validScore(data.getTotalScore()) || !validScore(data.getHardSkillScore())
+                || !validScore(data.getExperienceScore()) || !validScore(data.getAtsScore())) {
+            throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE);
+        }
         String rubricsJson = toJson(data.getRubrics());
         String cvStructuredJson = toJson(data.getCvStructured());
         String annotationsJson = toJson(data.getAnnotations());
@@ -80,7 +107,11 @@ public class EvaluationService {
             } catch (Exception ignored) {}
         }
 
+        byte[] original;
+        try { original = file.getBytes(); }
+        catch (java.io.IOException error) { throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.INVALID_REQUEST); }
         CvEvaluation evaluation = CvEvaluation.builder()
+                .requestId(requestId).fileContent(original)
                 .userId(userId)
                 .candidateName(candidateName)
                 .fileName(file.getOriginalFilename())
@@ -96,7 +127,7 @@ public class EvaluationService {
                 .rubricsJson(rubricsJson)
                 .cvStructuredJson(cvStructuredJson)
                 .annotationsJson(annotationsJson)
-                .fileUrl(fileUrl)
+                .fileUrl(null)
                 .build();
 
         CvEvaluation saved = cvEvaluationRepository.save(evaluation);
@@ -116,21 +147,14 @@ public class EvaluationService {
                 .rubrics(data.getRubrics())
                 .cvStructured(data.getCvStructured())
                 .annotations(data.getAnnotations())
-                .fileUrl(saved.getFileUrl())
+                .fileUrl("/evaluations/cv/" + saved.getId() + "/document")
                 .createdAt(DATE_FORMATTER.format(saved.getCreatedAt()))
                 .build();
     }
 
-    public List<CvEvaluationHistoryItemResponse> getCvEvaluationHistory(UUID userId) {
-        List<CvEvaluation> list;
-        if (userId != null) {
-            list = cvEvaluationRepository.findByUserIdOrderByCreatedAtDesc(userId);
-            if (list.isEmpty()) {
-                list = cvEvaluationRepository.findTop30ByOrderByCreatedAtDesc();
-            }
-        } else {
-            list = cvEvaluationRepository.findTop30ByOrderByCreatedAtDesc();
-        }
+    public List<CvEvaluationHistoryItemResponse> getCvEvaluationHistory(Long userId) {
+        if (userId == null) throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.UNAUTHORIZED);
+        var list = cvEvaluationRepository.findHistory(userId);
 
         return list.stream().map(e -> {
             String verdictType = "success";
@@ -151,11 +175,11 @@ public class EvaluationService {
                     .id(e.getId().toString())
                     .candidateName(e.getCandidateName() != null ? e.getCandidateName() : "Ứng viên")
                     .fileName(e.getFileName())
-                    .fileSize(e.getFileSize() != null ? e.getFileSize() : "1.0 MB")
+                    .fileSize(e.getFileSize() != null ? e.getFileSize() : "Chưa lưu kích thước")
                     .date(DATE_FORMATTER.format(e.getCreatedAt()))
                     .totalScore(e.getTotalScore())
                     .maxScore(100.0)
-                    .atsScore(e.getAtsScore() != null ? e.getAtsScore() : 80.0)
+                    .atsScore(e.getAtsScore())
                     .verdict(e.getVerdict())
                     .verdictType(verdictType)
                     .targetRole(e.getTargetRole())
@@ -164,9 +188,9 @@ public class EvaluationService {
         }).collect(Collectors.toList());
     }
 
-    public CvEvaluationResponse getCvEvaluationDetail(UUID id) {
-        CvEvaluation e = cvEvaluationRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy bản đánh giá CV với ID: " + id));
+    public CvEvaluationResponse getCvEvaluationDetail(UUID id, Long userId) {
+        CvEvaluation e = cvEvaluationRepository.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.CV_EVALUATION_NOT_FOUND));
 
         Object rubrics = null;
         Object cvStructured = null;
@@ -201,9 +225,16 @@ public class EvaluationService {
                 .rubrics(rubrics)
                 .cvStructured(cvStructured)
                 .annotations(annotations)
-                .fileUrl(e.getFileUrl())
+                .fileUrl(e.getFileContent() == null ? null : "/evaluations/cv/" + e.getId() + "/document")
                 .createdAt(DATE_FORMATTER.format(e.getCreatedAt()))
                 .build();
+    }
+
+    public CvEvaluation getDocument(UUID id, Long userId) {
+        CvEvaluation document = cvEvaluationRepository.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.CV_EVALUATION_NOT_FOUND));
+        if (document.getFileContent() == null) throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.CV_EVALUATION_NOT_FOUND);
+        return document;
     }
 
     private String toJson(Object obj) {
@@ -215,5 +246,8 @@ public class EvaluationService {
             return null;
         }
     }
-}
 
+    private boolean validScore(Double score) {
+        return score != null && Double.isFinite(score) && score >= 0 && score <= 100;
+    }
+}

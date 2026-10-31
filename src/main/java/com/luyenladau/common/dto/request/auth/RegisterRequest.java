@@ -26,11 +26,7 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 6, max = 128, message = "Password must be between 6 and 128 characters")
-    @Pattern(
-            regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$",
-            message = "Password must contain at least one uppercase letter, one lowercase letter, and one digit"
-    )
+    @com.luyenladau.common.validation.ValidPassword
     private String password;
 }
 

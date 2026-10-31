@@ -17,6 +17,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+    java.util.List<User> findAllByEmailIgnoreCase(String email);
+    @Query("select u.id from User u where lower(u.email) = lower(:email)")
+    java.util.List<Long> findIdsByEmailIgnoreCase(@Param("email") String email);
+    java.util.List<User> findAllByGoogleId(String googleId);
+    boolean existsByUsernameIgnoreCase(String username);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findLockedById(@Param("id") Long id);
+
     Optional<User> findByGoogleId(String googleId);
 
     boolean existsByEmail(String email);

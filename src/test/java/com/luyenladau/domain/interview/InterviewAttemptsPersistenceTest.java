@@ -1,0 +1,55 @@
+package com.luyenladau.domain.interview;
+
+import com.luyenladau.domain.interview.entity.*;
+import com.luyenladau.domain.interview.enums.SessionStatus;
+import com.luyenladau.domain.interview.repository.*;
+import com.luyenladau.domain.auth.entity.User;
+import com.luyenladau.common.enums.Role;
+import com.luyenladau.common.enums.AuthProvider;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.data.domain.PageRequest;
+import java.math.BigDecimal;
+import java.time.Instant;
+import static org.junit.jupiter.api.Assertions.*;
+
+@DataJpaTest(properties={"spring.datasource.url=jdbc:h2:mem:interview_attempts;MODE=PostgreSQL", "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.jpa.hibernate.ddl-auto=create-drop", "logging.level.root=WARN"})
+@AutoConfigureTestDatabase(replace=AutoConfigureTestDatabase.Replace.NONE)
+@ContextConfiguration(classes=InterviewAttemptsPersistenceTest.Config.class)
+class InterviewAttemptsPersistenceTest {
+    @Configuration @EntityScan("com.luyenladau.domain") @EnableJpaRepositories(basePackageClasses=InterviewSessionRepository.class)
+    static class Config {}
+    @Autowired TestEntityManager em;
+    @Autowired InterviewSessionRepository sessions;
+    @Autowired SessionFeedbackRepository feedback;
+
+    @Test void paginatedSummaryIncludesOnlyOwnerAndActualFeedbackWithoutDuplicatingRetrySource() {
+        var owner = em.persist(User.builder().username("owner").email("owner@example.test").role(Role.USER).authProvider(AuthProvider.LOCAL).build());
+        var other = em.persist(User.builder().username("other").email("other@example.test").role(Role.USER).authProvider(AuthProvider.LOCAL).build());
+        var persona = em.persist(Persona.builder().code("STRICT_TECH_LEAD").name("Tech Lead").build());
+        var old = sessions.save(InterviewSession.builder().userId(owner.getId()).persona(persona).status(SessionStatus.COMPLETED)
+                .startedAt(Instant.now().minusSeconds(3600)).targetRole("Backend").build());
+        feedback.save(SessionFeedback.builder().session(old).overallScore(BigDecimal.ZERO).build());
+        var retry = sessions.save(InterviewSession.builder().userId(owner.getId()).persona(persona).retryOfSessionId(old.getId()).targetRole("Backend").build());
+        sessions.save(InterviewSession.builder().userId(other.getId()).persona(persona).targetRole("Private foreign role").build());
+        em.flush(); em.clear();
+        var first = sessions.findAttempts(owner.getId(), PageRequest.of(0, 1));
+        assertEquals(2, first.getTotalElements()); assertEquals(2, first.getTotalPages());
+        assertEquals(retry.getId(), first.getContent().getFirst().sessionId());
+        assertEquals(old.getId(), first.getContent().getFirst().retryOfSessionId());
+        assertNull(first.getContent().getFirst().overallScore());
+        var second = sessions.findAttempts(owner.getId(), PageRequest.of(1, 1));
+        assertEquals(old.getId(), second.getContent().getFirst().sessionId());
+        assertEquals(0, second.getContent().getFirst().overallScore().compareTo(BigDecimal.ZERO));
+        assertEquals("Tech Lead", second.getContent().getFirst().personaName());
+        assertEquals(1, feedback.count());
+    }
+}

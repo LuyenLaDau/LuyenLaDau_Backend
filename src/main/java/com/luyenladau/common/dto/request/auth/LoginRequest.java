@@ -13,8 +13,10 @@ import lombok.NoArgsConstructor;
 public class LoginRequest {
 
     @NotBlank(message = "Email is required")
+    @jakarta.validation.constraints.Size(max = 255)
     private String email;
 
     @NotBlank(message = "Password is required")
+    @jakarta.validation.constraints.Size(max = 128)
     private String password;
 }

@@ -26,13 +26,9 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
 
     private static final String[] PUBLIC_ENDPOINTS = {
-            "/auth/**",
-            "/interviews/**",
-            "/api/interviews/**",
-            "/evaluations/**",
-            "/api/evaluations/**",
-            "/ai/**",
-            "/api/ai/**",
+            "/auth/login", "/auth/register", "/auth/google", "/auth/refresh", "/auth/logout", "/auth/health",
+            "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email", "/auth/verification-code",
+            "/interviews/personas", "/api/interviews/personas",
             "/actuator/health",
             "/"
     };

@@ -12,6 +12,8 @@ import java.util.List;
 
 @Repository
 public interface SubmissionRepository extends JpaRepository<Submission, String> {
+    long countByUserIdAndVerdictIsNotNull(Long userId);
+    long countByUserIdAndVerdict(Long userId, com.luyenladau.common.enums.Verdict verdict);
 
     java.util.Optional<Submission> findByIdAndUserId(String id, Long userId);
 

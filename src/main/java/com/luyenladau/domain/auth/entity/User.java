@@ -48,8 +48,34 @@ public class User {
     @Builder.Default
     private AuthProvider authProvider = AuthProvider.LOCAL;
 
-    @Column(name = "google_id")
+    @Column(name = "google_id", unique = true)
     private String googleId;
+
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private Long sessionVersion = 0L;
+
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean emailVerified = false;
+    @Builder.Default
+    @Column(nullable=false, columnDefinition="boolean default false")
+    private boolean registrationPending = false;
+
+    @Column(unique = true, length = 64)
+    private String passwordResetHash;
+    private java.time.Instant passwordResetExpiresAt;
+    private java.time.Instant passwordResetRequestedAt;
+    @Column(length=36) private String passwordResetNonce;
+    @Builder.Default private Integer passwordResetAttempts = 0;
+    private java.time.Instant passwordResetBlockedUntil;
+    @Column(unique = true, length = 64)
+    private String emailVerificationHash;
+    private java.time.Instant emailVerificationExpiresAt;
+    private java.time.Instant emailVerificationRequestedAt;
+    @Column(length=36) private String emailVerificationNonce;
+    @Builder.Default private Integer emailVerificationAttempts = 0;
+    private java.time.Instant emailVerificationBlockedUntil;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

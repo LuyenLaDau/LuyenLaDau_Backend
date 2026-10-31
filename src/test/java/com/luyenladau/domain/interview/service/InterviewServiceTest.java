@@ -1,273 +1,295 @@
 package com.luyenladau.domain.interview.service;
 
-import com.luyenladau.common.dto.request.interview.StartInterviewSessionRequest;
-import com.luyenladau.common.dto.request.interview.SubmitTurnRequest;
-import com.luyenladau.common.dto.resposne.ai.InterviewFinalizeAiResponse;
-import com.luyenladau.common.dto.resposne.ai.InterviewStartAiResponse;
-import com.luyenladau.common.dto.resposne.ai.InterviewTurnAiResponse;
-import com.luyenladau.common.dto.resposne.interview.InterviewFeedbackResponse;
-import com.luyenladau.common.dto.resposne.interview.InterviewSessionDetailResponse;
-import com.luyenladau.common.dto.resposne.interview.SessionMessageResponse;
-import com.luyenladau.domain.interview.entity.InterviewSession;
-import com.luyenladau.domain.interview.entity.Persona;
-import com.luyenladau.domain.interview.entity.SessionFeedback;
-import com.luyenladau.domain.interview.entity.SessionMessage;
-import com.luyenladau.domain.interview.enums.MessageSender;
-import com.luyenladau.domain.interview.enums.SeniorityLevel;
-import com.luyenladau.domain.interview.enums.SessionStatus;
-import com.luyenladau.domain.interview.repository.InterviewSessionRepository;
-import com.luyenladau.domain.interview.repository.PersonaRepository;
-import com.luyenladau.domain.interview.repository.SessionFeedbackRepository;
-import com.luyenladau.domain.interview.repository.SessionMessageRepository;
-import com.luyenladau.integration.ai.client.AiFeginClient;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.luyenladau.common.dto.request.interview.*;
+import com.luyenladau.common.dto.resposne.ai.*;
+import com.luyenladau.common.exception.*;
+import com.luyenladau.domain.auth.service.CurrentUserService;
+import com.luyenladau.domain.interview.entity.*;
+import com.luyenladau.domain.interview.enums.*;
+import com.luyenladau.domain.interview.repository.*;
+import com.luyenladau.integration.ai.client.*;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
+import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
-
+import org.springframework.transaction.support.*;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
+import java.util.*;
+import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
 
 @ExtendWith(MockitoExtension.class)
 class InterviewServiceTest {
-
-    @Mock
-    private InterviewSessionRepository sessionRepository;
-
-    @Mock
-    private SessionMessageRepository messageRepository;
-
-    @Mock
-    private SessionFeedbackRepository feedbackRepository;
-
-    @Mock
-    private PersonaRepository personaRepository;
-
-    @Mock
-    private AiFeginClient aiFeignClient;
-
-    @InjectMocks
-    private InterviewService interviewService;
-
-    private Persona testPersona;
-    private InterviewSession testSession;
-    private UUID sessionId;
-    private UUID userId;
+    @Mock InterviewSessionRepository sessionRepository;
+    @Mock SessionMessageRepository messageRepository;
+    @Mock SessionFeedbackRepository feedbackRepository;
+    @Mock PersonaRepository personaRepository;
+    @Mock AiFeginClient aiFeignClient;
+    @Mock CurrentUserService currentUser;
+    @Mock TransactionTemplate transactions;
+    @Mock AiStreamClient streams;
+    @InjectMocks InterviewService service;
+    final UUID id = UUID.randomUUID();
+    final Long owner = 42L;
+    final List<SessionMessage> messages = new ArrayList<>();
+    Persona persona;
+    InterviewSession session;
 
     @BeforeEach
-    void setUp() {
-        sessionId = UUID.randomUUID();
-        userId = UUID.randomUUID();
-
-        testPersona = Persona.builder()
-                .id(1)
-                .code("STRICT_TECH_LEAD")
-                .name("Strict Tech Lead")
-                .description("Strict technical lead persona")
-                .systemPrompt("System prompt")
-                .build();
-
-        testSession = InterviewSession.builder()
-                .id(sessionId)
-                .userId(userId)
-                .persona(testPersona)
-                .targetRole("Backend Engineer")
-                .seniorityLevel(SeniorityLevel.SENIOR)
-                .status(SessionStatus.IN_PROGRESS)
-                .startedAt(Instant.now())
-                .build();
+    @SuppressWarnings("unchecked")
+    void setup() {
+        persona = Persona.builder().id(1).code("STRICT_TECH_LEAD").name("Tech Lead").build();
+        session = InterviewSession.builder().id(id).userId(owner).persona(persona).startedAt(Instant.now())
+                .targetRole("Engineer").seniorityLevel(SeniorityLevel.SENIOR).durationMinutes(15).build();
+        messages.add(SessionMessage.builder().id(1L).session(session).turnIndex(0).sender(MessageSender.PERSONA)
+                .content("How do database indexes work?").build());
+        lenient().when(currentUser.requireId()).thenReturn(owner);
+        lenient().when(sessionRepository.findByIdAndUserId(id, owner)).thenReturn(Optional.of(session));
+        lenient().when(sessionRepository.findOwnedForUpdate(id, owner)).thenReturn(Optional.of(session));
+        lenient().when(sessionRepository.save(any())).thenAnswer(i -> {
+            InterviewSession saved = i.getArgument(0);
+            if (saved.getId() == null) saved.setId(UUID.randomUUID());
+            return saved;
+        });
+        lenient().when(messageRepository.findBySessionIdOrderByTurnIndexAsc(any())).thenAnswer(i ->
+                messages.stream().filter(m -> m.getSession().getId().equals(i.getArgument(0))).sorted(Comparator.comparing(SessionMessage::getTurnIndex)).toList());
+        lenient().when(messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(any(), any(), any())).thenAnswer(i ->
+                messages.stream().filter(m -> m.getSession().getId().equals(i.getArgument(0)) && Objects.equals(m.getClientTurnId(), i.getArgument(1))
+                        && m.getSender().equals(i.getArgument(2))).findFirst());
+        lenient().when(messageRepository.save(any())).thenAnswer(i -> {
+            SessionMessage saved = i.getArgument(0);
+            if (saved.getId() == null) { saved.setId((long) messages.size() + 1); messages.add(saved); }
+            return saved;
+        });
+        lenient().when(transactions.execute(any())).thenAnswer(i -> ((TransactionCallback<?>) i.getArgument(0)).doInTransaction(new SimpleTransactionStatus()));
+        lenient().doAnswer(i -> { ((Consumer<org.springframework.transaction.TransactionStatus>) i.getArgument(0)).accept(new SimpleTransactionStatus()); return null; })
+                .when(transactions).executeWithoutResult(any());
     }
 
-    @Test
-    @DisplayName("startSession - Success with AI Microservice response")
-    void testStartSession_Success() {
-        StartInterviewSessionRequest request = StartInterviewSessionRequest.builder()
-                .userId(userId)
-                .personaCode("STRICT_TECH_LEAD")
-                .targetRole("Backend Engineer")
-                .seniorityLevel(SeniorityLevel.SENIOR)
-                .build();
+    SubmitTurnRequest turn() { return SubmitTurnRequest.builder().clientTurnId(UUID.randomUUID()).candidateAnswer("A B-tree index speeds up indexed lookups.").build(); }
 
-        InterviewStartAiResponse aiResponse = InterviewStartAiResponse.builder()
-                .status("success")
-                .greeting("Chào bạn.")
-                .firstQuestion("Hãy giới thiệu bản thân?")
-                .build();
+    @Test void foreignSessionIsNotReadable() {
+        assertThrows(AppException.class, () -> service.getSessionDetail(UUID.randomUUID()));
+        verifyNoInteractions(aiFeignClient);
+    }
 
-        when(personaRepository.findByCode("STRICT_TECH_LEAD")).thenReturn(Optional.of(testPersona));
-        when(sessionRepository.save(any(InterviewSession.class))).thenReturn(testSession);
-        when(aiFeignClient.startInterviewSession(any())).thenReturn(aiResponse);
+    @Test void repeatedStartRequestReturnsOwnedSessionWithoutAnotherAiCall() {
+        UUID request = UUID.randomUUID();
+        when(sessionRepository.findByStartRequestIdAndUserId(request, owner)).thenReturn(Optional.of(session));
+        assertEquals(id, service.startSession(StartInterviewSessionRequest.builder().startRequestId(request).build()).getSessionId());
+        verifyNoInteractions(aiFeignClient);
+    }
 
-        InterviewSessionDetailResponse result = interviewService.startSession(request);
+    @Test void reloadRecoversAWorkerThatDiedBeforeCompletingTheTurn() {
+        UUID turn = UUID.randomUUID();
+        session.setPendingTurnId(turn); session.setPendingTurnAt(Instant.now().minusSeconds(400));
+        messages.add(SessionMessage.builder().id(2L).session(session).sender(MessageSender.USER).turnIndex(1)
+                .clientTurnId(turn).content("My saved answer survives a server restart.").deliveryStatus("PENDING").build());
+        var detail = service.getSessionDetail(id);
+        assertNull(detail.getPendingTurnId());
+        assertEquals("INTERRUPTED", messages.get(1).getDeliveryStatus());
+        assertTrue(detail.getMessages().get(1).getContent().contains("survives"));
+    }
 
-        assertNotNull(result);
-        assertEquals(sessionId, result.getSessionId());
-        assertEquals(userId, result.getUserId());
-        assertEquals("STRICT_TECH_LEAD", result.getPersonaCode());
+    @Test void startUsesAuthenticatedOwnerAndRetainsContext() {
+        when(personaRepository.findByCode(persona.getCode())).thenReturn(Optional.of(persona));
+        when(aiFeignClient.startInterviewSession(any())).thenReturn(InterviewStartAiResponse.builder()
+                .status("success").greeting("Hello").firstQuestion("Tell me about your project?").build());
+        var result = service.startSession(StartInterviewSessionRequest.builder().personaCode(persona.getCode())
+                .cvMarkdown("Actual CV").plainTextNotes("Focus on transactions").durationMinutes(30).language("en").build());
+        assertEquals(owner, result.getUserId());
+        assertEquals(30, result.getDurationMinutes());
+        assertTrue(result.getJobDescription().contains("Focus on transactions"));
+        var captor = ArgumentCaptor.forClass(InterviewSession.class);
+        verify(sessionRepository).save(captor.capture());
+        assertEquals("Actual CV", captor.getValue().getCvMarkdown());
+    }
+
+    @Test void unavailableAiDoesNotCreateFakeOpeningSession() {
+        when(personaRepository.findByCode(persona.getCode())).thenReturn(Optional.of(persona));
+        when(aiFeignClient.startInterviewSession(any())).thenThrow(new RuntimeException("offline"));
+        assertThrows(AppException.class, () -> service.startSession(StartInterviewSessionRequest.builder().personaCode(persona.getCode()).build()));
+        verify(sessionRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"chat", "voice"})
+    void chatAndVoiceUseIdenticalOpeningModelContextAndPersistedQuestion(String mode) {
+        when(personaRepository.findByCode(persona.getCode())).thenReturn(Optional.of(persona));
+        when(aiFeignClient.startInterviewSession(any())).thenReturn(InterviewStartAiResponse.builder()
+                .status("success").firstQuestion("Question from the shared interview model").build());
+        var result = service.startSession(StartInterviewSessionRequest.builder().personaCode(persona.getCode()).interviewMode(mode)
+                .targetRole("Backend").seniorityLevel(SeniorityLevel.SENIOR).cvMarkdown("Original CV").jobDescription("Original JD").build());
+        assertEquals(mode, result.getInterviewMode()); assertEquals(1, result.getMessages().size());
+        assertEquals("Question from the shared interview model", result.getMessages().getFirst().getContent());
+        var payload = ArgumentCaptor.forClass(com.luyenladau.common.dto.request.ai.InterviewStartAiRequest.class);
+        verify(aiFeignClient).startInterviewSession(payload.capture());
+        assertEquals("Original CV", payload.getValue().getCvSummary()); assertEquals("Original JD", payload.getValue().getJobDescription());
+        assertEquals("senior", payload.getValue().getSeniorityLevel());
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"chat", "voice"})
+    void chatAndVoiceUseSameDurableTurnContextStreamingAndRetry(String mode) {
+        session.setInterviewMode(mode); session.setCvMarkdown("Original CV"); session.setJobDescription("Original JD");
+        var request = turn();
+        when(streams.stream(any(), any())).thenAnswer(invocation -> {
+            assertTrue(messages.stream().anyMatch(message -> message.getSender() == MessageSender.USER && request.getCandidateAnswer().equals(message.getContent())));
+            return "Question from shared streaming pipeline";
+        });
+        var first = service.streamTurn(id, request, owner, event -> {});
+        var repeated = service.streamTurn(id, request, owner, event -> {});
+        assertEquals(first.getId(), repeated.getId());
+        var payload = ArgumentCaptor.forClass(com.luyenladau.common.dto.request.ai.InterviewTurnAiRequest.class);
+        verify(streams).stream(payload.capture(), any());
+        assertEquals(List.of("Original CV"), payload.getValue().getContextDocuments());
+        assertEquals("Original JD", payload.getValue().getJobDescription());
+        assertEquals("senior", payload.getValue().getSeniorityLevel());
+        assertEquals(request.getCandidateAnswer(), payload.getValue().getCandidateAnswer());
+        assertTrue(payload.getValue().getHistory().stream().anyMatch(message -> message.getContent().equals("How do database indexes work?")));
+    }
+
+    @Test void retryCreatesIndependentAttemptWithOriginalContextAndFreshAiQuestion() {
+        session.setStatus(SessionStatus.COMPLETED);
+        session.setEndedAt(Instant.now());
+        session.setCvMarkdown("Original private CV");
+        session.setJobDescription("Original JD and focus");
+        session.setLanguage("en"); session.setStrictMode(true);
+        when(aiFeignClient.startInterviewSession(any())).thenReturn(InterviewStartAiResponse.builder()
+                .status("success").firstQuestion("How would you design a cache?").build());
+        UUID request = UUID.randomUUID();
+        var result = service.retrySession(id, request);
+        assertNotEquals(id, result.getSessionId());
+        assertEquals(id, result.getRetryOfSessionId());
+        assertEquals(SessionStatus.IN_PROGRESS, result.getStatus());
+        assertEquals(SessionStatus.COMPLETED, session.getStatus());
         assertEquals(1, result.getMessages().size());
-        assertTrue(result.getMessages().get(0).getContent().contains("Chào bạn."));
-        verify(sessionRepository, times(1)).save(any(InterviewSession.class));
-        verify(messageRepository, times(1)).save(any(SessionMessage.class));
+        assertEquals("How would you design a cache?", result.getMessages().get(0).getContent());
+        var captor = ArgumentCaptor.forClass(InterviewSession.class);
+        verify(sessionRepository).save(captor.capture());
+        assertEquals("Original private CV", captor.getValue().getCvMarkdown());
+        assertEquals(session.getJobDescription(), captor.getValue().getJobDescription());
+        assertEquals("en", result.getLanguage()); assertTrue(result.getStrictMode());
+        var payload = ArgumentCaptor.forClass(com.luyenladau.common.dto.request.ai.InterviewStartAiRequest.class);
+        verify(aiFeignClient).startInterviewSession(payload.capture());
+        assertEquals(List.of("How do database indexes work?"), payload.getValue().getPreviousQuestions());
+        assertEquals("senior", payload.getValue().getSeniorityLevel());
+        verifyNoInteractions(feedbackRepository);
+        assertEquals("How do database indexes work?", messages.get(0).getContent());
     }
 
-    @Test
-    @DisplayName("startSession - Fallback handling when AI Microservice throws Exception")
-    void testStartSession_AiFallback() {
-        StartInterviewSessionRequest request = StartInterviewSessionRequest.builder()
-                .userId(userId)
-                .personaCode("STRICT_TECH_LEAD")
-                .targetRole("Backend Engineer")
-                .seniorityLevel(SeniorityLevel.SENIOR)
-                .build();
-
-        when(personaRepository.findByCode("STRICT_TECH_LEAD")).thenReturn(Optional.of(testPersona));
-        when(sessionRepository.save(any(InterviewSession.class))).thenReturn(testSession);
-        when(aiFeignClient.startInterviewSession(any())).thenThrow(new RuntimeException("Connection refused"));
-
-        InterviewSessionDetailResponse result = interviewService.startSession(request);
-
-        assertNotNull(result);
-        assertEquals(sessionId, result.getSessionId());
-        assertEquals(1, result.getMessages().size());
-        assertTrue(result.getMessages().get(0).getContent().contains("Backend Engineer"));
+    @Test void retryIsIdempotentAndCannotTargetForeignOrRunningSession() {
+        UUID request = UUID.randomUUID();
+        assertThrows(AppException.class, () -> service.retrySession(id, request));
+        assertThrows(AppException.class, () -> service.retrySession(UUID.randomUUID(), request));
+        var retry = InterviewSession.builder().id(UUID.randomUUID()).userId(owner).persona(persona)
+                .retryOfSessionId(id).startRequestId(request).build();
+        when(sessionRepository.findByStartRequestIdAndUserId(request, owner)).thenReturn(Optional.of(retry));
+        assertEquals(retry.getId(), service.retrySession(id, request).getSessionId());
+        retry.setRetryOfSessionId(UUID.randomUUID());
+        assertThrows(AppException.class, () -> service.retrySession(id, request));
+        verifyNoInteractions(aiFeignClient, feedbackRepository);
+        verify(sessionRepository, never()).save(any());
     }
 
-    @Test
-    @DisplayName("submitTurn - Success processing user turn")
-    void testSubmitTurn_Success() {
-        SubmitTurnRequest request = SubmitTurnRequest.builder()
-                .candidateAnswer("Tôi có 3 năm kinh nghiệm làm Java Spring Boot.")
-                .build();
-
-        InterviewTurnAiResponse aiResponse = InterviewTurnAiResponse.builder()
-                .status("success")
-                .personaUsed("STRICT_TECH_LEAD")
-                .interviewerReply("Rất tốt, bạn có thể nói về Spring Security?")
-                .isFollowup(true)
-                .build();
-
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(testSession));
-        when(messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId)).thenReturn(Collections.emptyList());
-        when(aiFeignClient.processInterviewTurn(any())).thenReturn(aiResponse);
-
-        SessionMessage savedReply = SessionMessage.builder()
-                .id(1L)
-                .session(testSession)
-                .sender(MessageSender.PERSONA)
-                .content("Rất tốt, bạn có thể nói về Spring Security?")
-                .turnIndex(1)
-                .createdAt(Instant.now())
-                .build();
-        when(messageRepository.save(any(SessionMessage.class))).thenReturn(savedReply);
-
-        SessionMessageResponse response = interviewService.submitTurn(sessionId, request);
-
-        assertNotNull(response);
-        assertEquals("Rất tốt, bạn có thể nói về Spring Security?", response.getContent());
-        assertEquals(MessageSender.PERSONA, response.getSender());
-        verify(messageRepository, times(2)).save(any(SessionMessage.class));
+    @Test void retryAiFailurePreservesCompletedSourceAndFeedback() {
+        session.setStatus(SessionStatus.COMPLETED);
+        when(aiFeignClient.startInterviewSession(any())).thenThrow(new RuntimeException("offline"));
+        assertThrows(AppException.class, () -> service.retrySession(id, UUID.randomUUID()));
+        assertEquals(SessionStatus.COMPLETED, session.getStatus());
+        verify(sessionRepository, never()).save(any()); verifyNoInteractions(feedbackRepository);
+        assertEquals(1, messages.size());
     }
 
-    @Test
-    @DisplayName("finishSession - Success finalizing session feedback")
-    void testFinishSession_Success() {
-        InterviewFinalizeAiResponse.FinalizeData data = InterviewFinalizeAiResponse.FinalizeData.builder()
-                .overallScore(BigDecimal.valueOf(85.0))
-                .overallRating("Tốt / Khá")
-                .strengths(List.of("Nắm vững Java core"))
-                .weaknesses(List.of("Cần cải thiện SQL query optimization"))
-                .recommendations(List.of("Thực hành thêm LeetCode"))
-                .summaryComment("Phỏng vấn thành công")
-                .build();
-
-        InterviewFinalizeAiResponse aiResponse = InterviewFinalizeAiResponse.builder()
-                .status("success")
-                .data(data)
-                .build();
-
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(testSession));
-        when(messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId)).thenReturn(Collections.emptyList());
-        when(aiFeignClient.finalizeInterviewFeedback(any())).thenReturn(aiResponse);
-
-        SessionFeedback savedFeedback = SessionFeedback.builder()
-                .id(UUID.randomUUID())
-                .session(testSession)
-                .overallScore(BigDecimal.valueOf(85.0))
-                .overallRating("Tốt / Khá")
-                .strengths("Nắm vững Java core")
-                .weaknesses("Cần cải thiện SQL query optimization")
-                .recommendations("Thực hành thêm LeetCode")
-                .summaryComment("Phỏng vấn thành công")
-                .createdAt(Instant.now())
-                .build();
-        when(feedbackRepository.save(any(SessionFeedback.class))).thenReturn(savedFeedback);
-
-        InterviewFeedbackResponse response = interviewService.finishSession(sessionId);
-
-        assertNotNull(response);
-        assertEquals(BigDecimal.valueOf(85.0), response.getOverallScore());
-        assertEquals("Tốt / Khá", response.getOverallRating());
-        assertEquals(SessionStatus.COMPLETED, testSession.getStatus());
-        verify(sessionRepository, times(1)).save(testSession);
-        verify(feedbackRepository, times(1)).save(any(SessionFeedback.class));
+    @Test void attemptsValidatePaginationAndScopeItToCurrentOwner() {
+        when(sessionRepository.findAttempts(eq(owner), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        service.getAttempts(2, 12);
+        verify(sessionRepository).findAttempts(owner, org.springframework.data.domain.PageRequest.of(2, 12));
+        assertThrows(AppException.class, () -> service.getAttempts(-1, 12));
+        assertThrows(AppException.class, () -> service.getAttempts(0, 49));
+        assertThrows(AppException.class, () -> service.getAttempts(0, 0));
     }
 
-    @Test
-    @DisplayName("finishSession - Idempotent, returns existing feedback without calling AI again")
-    void testFinishSession_AlreadyEvaluated_ReturnsExisting() {
-        SessionFeedback existingFeedback = SessionFeedback.builder()
-                .id(UUID.randomUUID())
-                .session(testSession)
-                .overallScore(BigDecimal.valueOf(90.0))
-                .overallRating("Xuất sắc")
-                .strengths("Kỹ năng tốt")
-                .summaryComment("Hoàn thành trước đó")
-                .createdAt(Instant.now())
-                .build();
-
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(testSession));
-        when(feedbackRepository.findBySessionId(sessionId)).thenReturn(Optional.of(existingFeedback));
-
-        InterviewFeedbackResponse response = interviewService.finishSession(sessionId);
-
-        assertNotNull(response);
-        assertEquals(BigDecimal.valueOf(90.0), response.getOverallScore());
-        assertEquals("Xuất sắc", response.getOverallRating());
-        verify(aiFeignClient, never()).finalizeInterviewFeedback(any());
-        verify(feedbackRepository, never()).save(any(SessionFeedback.class));
+    @Test void answerIsDurableBeforeAiRunsAndRetryIsIdempotent() {
+        var request = turn();
+        when(aiFeignClient.processInterviewTurn(any())).thenAnswer(i -> {
+            assertTrue(messages.stream().anyMatch(m -> request.getClientTurnId().equals(m.getClientTurnId()) && m.getSender() == MessageSender.USER));
+            assertEquals(request.getClientTurnId(), session.getPendingTurnId());
+            return InterviewTurnAiResponse.builder().status("success").interviewerReply("When is an index not helpful?").build();
+        });
+        var first = service.submitTurn(id, request);
+        var replay = service.submitTurn(id, request);
+        assertEquals(first.getId(), replay.getId());
+        assertNull(session.getPendingTurnId());
+        verify(aiFeignClient, times(1)).processInterviewTurn(any());
+        assertEquals(3, messages.size());
     }
 
-    @Test
-    @DisplayName("getSessionDetail - Returns full history")
-    void testGetSessionDetail() {
-        SessionMessage msg = SessionMessage.builder()
-                .id(1L)
-                .session(testSession)
-                .sender(MessageSender.PERSONA)
-                .content("Greeting")
-                .turnIndex(0)
-                .createdAt(Instant.now())
-                .build();
+    @Test void aiFailureKeepsAnswerAndDoesNotInventReply() {
+        when(aiFeignClient.processInterviewTurn(any())).thenThrow(new RuntimeException("offline"));
+        assertThrows(AppException.class, () -> service.submitTurn(id, turn()));
+        assertEquals(2, messages.size());
+        assertEquals(MessageSender.USER, messages.get(1).getSender());
+        assertEquals("INTERRUPTED", messages.get(1).getDeliveryStatus());
+        assertNull(session.getPendingTurnId());
+    }
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(testSession));
-        when(messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId)).thenReturn(List.of(msg));
+    @Test void sessionIdSeniorityCvAndPhaseAreOwnedServerData() {
+        session.setCvMarkdown("Private CV");
+        session.setStartedAt(Instant.now().minusSeconds(14 * 60));
+        when(aiFeignClient.processInterviewTurn(any())).thenReturn(InterviewTurnAiResponse.builder().status("success").interviewerReply("Final question?").build());
+        service.submitTurn(id, turn());
+        var captor = ArgumentCaptor.forClass(com.luyenladau.common.dto.request.ai.InterviewTurnAiRequest.class);
+        verify(aiFeignClient).processInterviewTurn(captor.capture());
+        assertEquals(id.toString(), captor.getValue().getSessionId());
+        assertEquals("senior", captor.getValue().getSeniorityLevel());
+        assertEquals(List.of("Private CV"), captor.getValue().getContextDocuments());
+        assertEquals("last_question", captor.getValue().getPhase());
+        assertTrue(session.getLastQuestionAsked());
+    }
 
-        InterviewSessionDetailResponse response = interviewService.getSessionDetail(sessionId);
+    @Test void cancelledQueuedTurnCannotStartLater() {
+        var request = turn();
+        service.cancelTurn(id, request.getClientTurnId(), owner);
+        assertThrows(AppException.class, () -> service.submitTurn(id, request));
+        verifyNoInteractions(aiFeignClient);
+    }
 
-        assertNotNull(response);
-        assertEquals(sessionId, response.getSessionId());
-        assertEquals(1, response.getMessages().size());
-        assertEquals("Greeting", response.getMessages().get(0).getContent());
+    @Test void expiredSessionCannotAcceptMoreAnswers() {
+        session.setStartedAt(Instant.now().minusSeconds(10000));
+        assertThrows(AppException.class, () -> service.submitTurn(id, turn()));
+        verifyNoInteractions(aiFeignClient);
+    }
+
+    @Test void finishRejectsUnansweredAndPendingSessions() {
+        assertThrows(AppException.class, () -> service.finishSession(id));
+        session.setPendingTurnId(UUID.randomUUID());
+        assertThrows(AppException.class, () -> service.finishSession(id));
+        verify(feedbackRepository, never()).save(any());
+        verifyNoInteractions(aiFeignClient);
+    }
+
+    @Test void gradingFailureDoesNotPersistFallbackOrCompleteSession() {
+        messages.add(SessionMessage.builder().session(session).sender(MessageSender.USER).content("An actual candidate answer.").turnIndex(1).build());
+        when(aiFeignClient.finalizeInterviewFeedback(any())).thenThrow(new RuntimeException("offline"));
+        assertThrows(AppException.class, () -> service.finishSession(id));
+        assertEquals(SessionStatus.IN_PROGRESS, session.getStatus());
+        verify(feedbackRepository, never()).save(any());
+    }
+
+    @Test void successfulGradeIsPersistedBeforeCompletion() {
+        messages.add(SessionMessage.builder().session(session).sender(MessageSender.USER).content("An actual candidate answer.").turnIndex(1).build());
+        when(aiFeignClient.finalizeInterviewFeedback(any())).thenReturn(InterviewFinalizeAiResponse.builder().status("success")
+                .data(InterviewFinalizeAiResponse.FinalizeData.builder().overallScore(BigDecimal.valueOf(82)).overallRating("Good")
+                        .technicalScore(BigDecimal.valueOf(80)).communicationScore(BigDecimal.valueOf(84)).problemSolvingScore(BigDecimal.valueOf(81))
+                        .systemDesignScore(BigDecimal.valueOf(82)).confidenceScore(BigDecimal.valueOf(83)).cultureFitScore(BigDecimal.valueOf(82)).build()).build());
+        when(feedbackRepository.save(any())).thenAnswer(i -> { SessionFeedback f = i.getArgument(0); f.setId(UUID.randomUUID()); return f; });
+        var result = service.finishSession(id, "{\"monitoring_available\":false}");
+        assertEquals(BigDecimal.valueOf(82), result.getOverallScore());
+        assertEquals("{\"monitoring_available\":false}", result.getIntegrityReportJson());
+        assertEquals(SessionStatus.COMPLETED, session.getStatus());
     }
 }

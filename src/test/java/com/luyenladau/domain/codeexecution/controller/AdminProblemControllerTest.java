@@ -21,6 +21,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(value = AdminProblemController.class, properties = {"debug=false", "logging.level.root=WARN"})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
 class AdminProblemControllerTest {
+    @org.springframework.boot.test.mock.mockito.MockBean com.luyenladau.config.RedisRateLimiter rateLimiter;
+
     @Autowired MockMvc mvc;
     @MockBean AdminProblemService problems;
     @MockBean ExecutionLimits limits;

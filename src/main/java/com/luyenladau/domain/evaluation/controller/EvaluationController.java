@@ -24,6 +24,7 @@ import java.util.UUID;
 public class EvaluationController {
 
     private final EvaluationService evaluationService;
+    private final com.luyenladau.domain.auth.service.CurrentUserService currentUser;
 
     @GetMapping("/cv/presign-upload")
     public ApiResponse<CvPresignUploadResponse> getCvPresignUpload() {
@@ -48,34 +49,36 @@ public class EvaluationController {
             @RequestPart("file") MultipartFile file,
             @RequestParam(value = "target_role", defaultValue = "Software Engineer") String targetRole,
             @RequestParam(value = "job_description", required = false) String jobDescription,
-            @RequestParam(value = "file_url", required = false) String fileUrl
+            @RequestParam(value = "file_url", required = false) String fileUrl,
+            @RequestParam(value = "request_id", required = false) UUID requestId
     ) {
-        UUID userId = getCurrentUserId();
-        CvEvaluationResponse response = evaluationService.rateCv(file, targetRole, jobDescription, fileUrl, userId);
+        Long userId = currentUser.requireId();
+        CvEvaluationResponse response = evaluationService.rateCv(file, targetRole, jobDescription, fileUrl, userId, requestId);
         return ApiResponse.<CvEvaluationResponse>builder().result(response).build();
     }
 
     @GetMapping("/cv/history")
     public ApiResponse<List<CvEvaluationHistoryItemResponse>> getCvHistory() {
-        UUID userId = getCurrentUserId();
+        Long userId = currentUser.requireId();
         List<CvEvaluationHistoryItemResponse> list = evaluationService.getCvEvaluationHistory(userId);
         return ApiResponse.<List<CvEvaluationHistoryItemResponse>>builder().result(list).build();
     }
 
     @GetMapping("/cv/{id}")
     public ApiResponse<CvEvaluationResponse> getCvDetail(@PathVariable("id") UUID id) {
-        CvEvaluationResponse response = evaluationService.getCvEvaluationDetail(id);
+        CvEvaluationResponse response = evaluationService.getCvEvaluationDetail(id, currentUser.requireId());
         return ApiResponse.<CvEvaluationResponse>builder().result(response).build();
     }
 
-    private UUID getCurrentUserId() {
-        try {
-            var auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.getPrincipal() instanceof String principalStr && !principalStr.equals("anonymousUser")) {
-                return UUID.fromString(principalStr);
-            }
-        } catch (Exception ignored) {}
-        return null;
+    @GetMapping("/cv/{id}/document")
+    public org.springframework.http.ResponseEntity<byte[]> getCvDocument(@PathVariable UUID id) {
+        var document = evaluationService.getDocument(id, currentUser.requireId());
+        var type = document.getFileName().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")
+                ? MediaType.APPLICATION_PDF : MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        return org.springframework.http.ResponseEntity.ok().contentType(type)
+                .header("Cache-Control", "private, no-store")
+                .header("Content-Disposition", org.springframework.http.ContentDisposition.inline()
+                        .filename(document.getFileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .body(document.getFileContent());
     }
 }
-

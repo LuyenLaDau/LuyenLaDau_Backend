@@ -1,0 +1,110 @@
+package com.luyenladau.domain.auth;
+
+import com.luyenladau.config.*;
+import com.luyenladau.domain.auth.controller.AccountController;
+import com.luyenladau.domain.auth.controller.AuthController;
+import com.luyenladau.domain.auth.service.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(value={AccountController.class, AuthController.class}, properties={"debug=false", "logging.level.root=WARN"})
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
+class AccountHttpSecurityTest {
+    @org.springframework.boot.test.mock.mockito.MockBean com.luyenladau.config.RedisRateLimiter rateLimiter;
+
+    @Autowired MockMvc mvc;
+    @MockBean AccountService accounts;
+    @MockBean AuthService auth;
+    @MockBean CurrentUserService current;
+    @MockBean JwtService jwt;
+    @MockBean CustomUserDetailsService details;
+    @Test void accountMutationsAndProfileRequireAuthentication() throws Exception {
+        mvc.perform(get("/account")).andExpect(status().isUnauthorized());
+        for (String route : new String[]{"/account/password", "/account/google", "/account/password/setup", "/account/email/verification", "/account/logout-all"})
+            mvc.perform(post(route).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(accounts);
+    }
+    @Test void recoveryEndpointsArePublicAndRejectWeakPasswordsBeforeCallingService() throws Exception {
+        mvc.perform(post("/auth/forgot-password").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"person@example.test\"}")).andExpect(status().isOk());
+        mvc.perform(post("/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"owner@example.test\",\"otp\":\"012345\",\"newPassword\":\"weak\"}")).andExpect(status().isBadRequest());
+        verify(accounts, never()).resetPassword(any());
+        mvc.perform(post("/auth/verify-email").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"owner@example.test\",\"otp\":\"012345\"}")).andExpect(status().isOk());
+        verify(accounts).verifyEmail(new com.luyenladau.common.dto.request.auth.AccountRequests.EmailOtp("owner@example.test", "012345"));
+    }
+    @Test @WithMockUser(username="owner@example.test")
+    void ownershipComesFromAuthenticatedUserAndBodyCannotChooseAnotherUser() throws Exception {
+        when(current.requireId()).thenReturn(42L);
+        mvc.perform(post("/account/password").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":99,\"currentPassword\":\"OldPassword1!\",\"newPassword\":\"NewPassword2!\"}")).andExpect(status().isOk());
+        verify(accounts).changePassword(eq(42L), any());
+    }
+    @Test void rejectedRequestsReturnRetryAfterAndNeverReachAccountService() throws Exception {
+        when(rateLimiter.check(eq("mail"), anyString(), eq(10), any())).thenReturn(1201L);
+        mvc.perform(post("/auth/forgot-password").header("X-Forwarded-For", "spoofed")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"owner@example.test\"}"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "2"))
+                .andExpect(jsonPath("$.code").value(1020));
+        verify(rateLimiter).check(eq("mail"), eq("127.0.0.1"), eq(10), any());
+        verifyNoInteractions(accounts);
+    }
+    @Test void unavailableRedisReturns503InsteadOfBypassingTheLimit() throws Exception {
+        when(rateLimiter.check(anyString(), anyString(), anyInt(), any())).thenThrow(
+                new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.RATE_LIMIT_UNAVAILABLE));
+        mvc.perform(post("/auth/forgot-password").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"owner@example.test\"}"))
+                .andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After", "5"))
+                .andExpect(jsonPath("$.code").value(1022));
+        verifyNoInteractions(accounts);
+    }
+    @Test void resetAcceptsSixDigitOtpAndEmailAndRejectsLegacyLinksAndMalformedCodes() throws Exception {
+        for (String otp : new String[]{"12345", "1234567", "12x456", ""}) {
+            mvc.perform(post("/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(
+                    "{\"email\":\"owner@example.test\",\"otp\":\"" + otp + "\",\"newPassword\":\"NewPassword123!\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"token\":\"" + "t".repeat(43) + "\",\"newPassword\":\"NewPassword123!\"}"))
+                .andExpect(status().isBadRequest());
+        verify(accounts, never()).resetPassword(any());
+        mvc.perform(post("/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"owner@example.test\",\"otp\":\"012345\",\"newPassword\":\"NewPassword123!\"}"))
+                .andExpect(status().isOk());
+        verify(accounts).resetPassword(new com.luyenladau.common.dto.request.auth.AccountRequests.ResetPassword("owner@example.test", "012345", "NewPassword123!"));
+    }
+    @Test void registrationReturnsAnEmailChallengeWithoutAnySessionTokens() throws Exception {
+        when(auth.register(any())).thenReturn(new com.luyenladau.common.dto.resposne.auth.RegistrationResponse("new@example.test", true));
+        mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"new@example.test\",\"username\":\"new_owner\",\"password\":\"Password123!\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.result.verificationRequired").value(true))
+                .andExpect(jsonPath("$.result.accessToken").doesNotExist()).andExpect(jsonPath("$.result.refreshToken").doesNotExist());
+    }
+    @Test void verificationResendIsPublicAndSharesTheMailRateLimit() throws Exception {
+        mvc.perform(post("/auth/verification-code").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"pending@example.test\"}"))
+                .andExpect(status().isOk());
+        verify(accounts).requestVerificationCode("pending@example.test"); verify(rateLimiter).check(eq("mail"), anyString(), eq(10), any());
+    }
+    @Test void verificationRejectsMalformedOtpsAndLegacyTokenPayloadsBeforeCallingService() throws Exception {
+        for (String body : new String[]{"{\"token\":\"" + "t".repeat(43) + "\"}", "{\"email\":\"owner@example.test\",\"otp\":\"12345\"}"})
+            mvc.perform(post("/auth/verify-email").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        verify(accounts, never()).verifyEmail(any());
+    }
+    @Test @WithMockUser(username="owner@example.test")
+    void authenticatedPasswordSetupAcceptsOnlyANewStrongPasswordAndTakesOwnerFromTheSession() throws Exception {
+        when(current.requireId()).thenReturn(42L);
+        mvc.perform(post("/account/password").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"userId\":99,\"newPassword\":\"weak\"}")).andExpect(status().isBadRequest());
+        verify(accounts, never()).changePassword(anyLong(), any());
+        mvc.perform(post("/account/password").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"userId\":99,\"newPassword\":\"NewPassword123!\"}")).andExpect(status().isOk());
+        verify(accounts).changePassword(42L, new com.luyenladau.common.dto.request.auth.AccountRequests.ChangePassword(null, "NewPassword123!"));
+    }
+}

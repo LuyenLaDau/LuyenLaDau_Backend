@@ -18,6 +18,15 @@ import java.util.Objects;
 @ControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    ResponseEntity<ApiResponse<?>> conflictingData(org.springframework.dao.DataIntegrityViolationException error) {
+        return ResponseEntity.status(409).body(ApiResponse.builder().code(1002)
+                .message("Thông tin này đã được sử dụng hoặc đang liên quan tới dữ liệu khác. Vui lòng tải lại và thử lại.").build());
+    }
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiResponse<?>> uploadTooLarge(Exception error) {
+        return ResponseEntity.status(413).body(ApiResponse.builder().code(1000).message("CV must not exceed 10 MB").build());
+    }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
     ResponseEntity<ApiResponse<?>> handlingMethodValidation(HandlerMethodValidationException exception) {

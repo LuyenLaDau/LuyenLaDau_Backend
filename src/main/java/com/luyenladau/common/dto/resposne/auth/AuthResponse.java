@@ -23,4 +23,9 @@ public class AuthResponse {
     private String avatarUrl;
     private String role;
     private LocalDateTime createdAt;
+    private String authProvider;
+    private Boolean hasPassword;
+    private Boolean googleLinked;
+    private Boolean emailVerified;
+    private Boolean emailDeliveryAvailable;
 }

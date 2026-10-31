@@ -13,6 +13,9 @@ import java.time.Instant;
 @AllArgsConstructor
 public class SessionMessageResponse {
     private Long id;
+    private java.util.UUID clientTurnId;
+    private String deliveryStatus;
+    private String phase;
     private MessageSender sender;
     private String content;
     private Integer turnIndex;

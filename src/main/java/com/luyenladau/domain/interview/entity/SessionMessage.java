@@ -19,6 +19,11 @@ public class SessionMessage {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private java.util.UUID clientTurnId;
+    @Builder.Default
+    private String deliveryStatus = "COMPLETE";
+    @Builder.Default
+    private String phase = "normal";
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = false)

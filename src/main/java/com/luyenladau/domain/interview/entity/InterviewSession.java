@@ -21,9 +21,41 @@ public class InterviewSession {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+    @Column(unique = true)
+    private UUID startRequestId;
+    // A retry is a separate attempt; the source and its feedback stay immutable.
+    private UUID retryOfSessionId;
+    @Builder.Default
+    private String interviewMode = "chat";
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+    @Column(name = "owner_user_id")
+    private Long userId;
+
+    // Preserve legacy rows without guessing which account owned their random UUID.
+    @Column(name = "user_id")
+    private UUID legacyUserId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_user_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_interview_owner"))
+    private com.luyenladau.domain.auth.entity.User owner;
+
+    @Column(name = "cv_markdown", columnDefinition = "TEXT")
+    private String cvMarkdown;
+
+    @Builder.Default
+    private Integer durationMinutes = 15;
+    @Builder.Default
+    private String language = "vi";
+    @Builder.Default
+    private Boolean strictMode = false;
+    @Builder.Default
+    private Boolean lastQuestionAsked = false;
+    private UUID pendingTurnId;
+    private Instant pendingTurnAt;
+
+    public Instant deadline() {
+        return startedAt.plusSeconds((durationMinutes != null ? durationMinutes : 15) * 60L);
+    }
 
     @ManyToOne(fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @JoinColumn(name = "persona_id", nullable = false)

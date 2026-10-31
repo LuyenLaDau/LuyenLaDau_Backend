@@ -13,6 +13,6 @@ import lombok.NoArgsConstructor;
 public class SubmitTurnRequest {
     @NotBlank(message = "Candidate answer must not be blank")
     private String candidateAnswer;
-
-    private String personaReply;
+    @jakarta.validation.constraints.NotNull
+    private java.util.UUID clientTurnId;
 }

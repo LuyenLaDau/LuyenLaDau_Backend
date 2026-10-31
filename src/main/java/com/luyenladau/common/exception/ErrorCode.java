@@ -23,6 +23,19 @@ public enum ErrorCode {
     USERNAME_ALREADY_EXISTS(1010, "Username already taken", HttpStatus.CONFLICT),
     ACCOUNT_GOOGLE_ONLY(1011, "This account uses Google login. Please sign in with Google.", HttpStatus.CONFLICT),
     EMAIL_REGISTERED_WITH_GOOGLE(1012, "This email is already registered via Google. Please sign in with Google or use a different email.", HttpStatus.CONFLICT),
+    GOOGLE_LINK_REQUIRED(1013, "Email này đã có tài khoản. Vui lòng xác nhận mật khẩu hiện tại để liên kết Google.", HttpStatus.CONFLICT),
+    GOOGLE_ACCOUNT_CONFLICT(1014, "Tài khoản Google không khớp hoặc đã liên kết với một tài khoản khác.", HttpStatus.CONFLICT),
+    INVALID_RECOVERY_TOKEN(1015, "Liên kết không hợp lệ, đã sử dụng hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.", HttpStatus.BAD_REQUEST),
+    MAIL_UNAVAILABLE(1016, "Chức năng gửi email chưa sẵn sàng. Vui lòng thử lại sau.", HttpStatus.SERVICE_UNAVAILABLE),
+    CURRENT_PASSWORD_INCORRECT(1017, "Mật khẩu hiện tại không đúng.", HttpStatus.BAD_REQUEST),
+    PASSWORD_REQUIRED(1018, "Vui lòng thiết lập mật khẩu qua email trước khi thực hiện thao tác này.", HttpStatus.CONFLICT),
+    PASSWORD_UNCHANGED(1019, "Mật khẩu mới phải khác mật khẩu hiện tại.", HttpStatus.BAD_REQUEST),
+    AUTH_RATE_LIMITED(1020, "Bạn thao tác quá nhiều lần. Vui lòng chờ vài phút rồi thử lại.", HttpStatus.TOO_MANY_REQUESTS),
+    ACCOUNT_IDENTITY_CONFLICT(1021, "Thông tin tài khoản đang trùng lặp. Vui lòng liên hệ quản trị viên để được hỗ trợ.", HttpStatus.CONFLICT),
+    RATE_LIMIT_UNAVAILABLE(1022, "Chức năng bảo vệ tài khoản đang tạm gián đoạn. Vui lòng thử lại sau.", HttpStatus.SERVICE_UNAVAILABLE),
+    INVALID_PASSWORD_RESET_OTP(1023, "Mã OTP không đúng, đã hết hạn hoặc đã dùng. Nếu nhập sai 5 lần, vui lòng chờ 10 phút rồi yêu cầu mã mới.", HttpStatus.BAD_REQUEST),
+    EMAIL_VERIFICATION_REQUIRED(1024, "Vui lòng xác minh email bằng mã OTP trước khi đăng nhập.", HttpStatus.FORBIDDEN),
+    INVALID_EMAIL_VERIFICATION_OTP(1025, "Mã OTP xác minh không đúng, đã hết hạn hoặc đã dùng. Nếu nhập sai 5 lần, vui lòng chờ 10 phút rồi yêu cầu mã mới.", HttpStatus.BAD_REQUEST),
 
     // Authorization
     ACCESS_DENIED(1100, "You do not have permission to access this resource", HttpStatus.FORBIDDEN),
@@ -46,6 +59,12 @@ public enum ErrorCode {
 
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),
+    INTERVIEW_NOT_FOUND(3002, "Interview session not found", HttpStatus.NOT_FOUND),
+    INTERVIEW_CLOSED(3003, "Interview session is closed or expired", HttpStatus.CONFLICT),
+    INTERVIEW_BUSY(3004, "A turn is still being saved. Please retry shortly", HttpStatus.CONFLICT),
+    AI_UNAVAILABLE(3005, "AI service unavailable. No score has been generated. Please retry", HttpStatus.SERVICE_UNAVAILABLE),
+    INSUFFICIENT_INTERVIEW_DATA(3006, "Answer at least one question before requesting a score", HttpStatus.UNPROCESSABLE_ENTITY),
+    CV_EVALUATION_NOT_FOUND(3007, "CV evaluation not found", HttpStatus.NOT_FOUND),
 
     // Question Bank
     QUESTION_NOT_FOUND(4001, "Question not found", HttpStatus.NOT_FOUND),

@@ -13,6 +13,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InterviewFeedbackResponse {
+    private String integrityReportJson;
     private UUID feedbackId;
     private UUID sessionId;
     private BigDecimal overallScore;

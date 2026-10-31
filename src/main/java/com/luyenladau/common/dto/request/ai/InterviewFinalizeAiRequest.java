@@ -12,6 +12,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InterviewFinalizeAiRequest {
+    private String language;
     private String persona;
 
     @JsonProperty("target_role")

@@ -8,5 +8,8 @@ import java.util.UUID;
 
 @Repository
 public interface SessionMessageRepository extends JpaRepository<SessionMessage, Long> {
+    void deleteBySessionUserId(Long userId);
+    java.util.Optional<SessionMessage> findFirstBySessionIdAndClientTurnIdAndSender(java.util.UUID sessionId,
+            java.util.UUID clientTurnId, com.luyenladau.domain.interview.enums.MessageSender sender);
     List<SessionMessage> findBySessionIdOrderByTurnIndexAsc(UUID sessionId);
 }

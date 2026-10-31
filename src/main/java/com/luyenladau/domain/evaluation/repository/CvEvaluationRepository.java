@@ -9,6 +9,12 @@ import java.util.UUID;
 
 @Repository
 public interface CvEvaluationRepository extends JpaRepository<CvEvaluation, UUID> {
-    List<CvEvaluation> findByUserIdOrderByCreatedAtDesc(UUID userId);
-    List<CvEvaluation> findTop30ByOrderByCreatedAtDesc();
+    void deleteByUserId(Long userId);
+    List<CvEvaluation> findByUserIdOrderByCreatedAtDesc(Long userId);
+    @org.springframework.data.jpa.repository.Query("select e.id as id, e.candidateName as candidateName, e.fileName as fileName, e.fileSize as fileSize, " +
+            "e.createdAt as createdAt, e.totalScore as totalScore, e.atsScore as atsScore, e.verdict as verdict, " +
+            "e.targetRole as targetRole, e.rubricsJson as rubricsJson from CvEvaluation e where e.userId = :userId order by e.createdAt desc")
+    List<CvEvaluationHistoryView> findHistory(@org.springframework.data.repository.query.Param("userId") Long userId);
+    java.util.Optional<CvEvaluation> findByIdAndUserId(UUID id, Long userId);
+    java.util.Optional<CvEvaluation> findByRequestIdAndUserId(UUID requestId, Long userId);
 }

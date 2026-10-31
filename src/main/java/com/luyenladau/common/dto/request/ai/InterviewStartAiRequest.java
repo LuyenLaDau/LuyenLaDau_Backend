@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InterviewStartAiRequest {
+    private String language;
     private String persona;
 
     @JsonProperty("target_role")
@@ -24,4 +25,7 @@ public class InterviewStartAiRequest {
 
     @JsonProperty("cv_summary")
     private String cvSummary;
+
+    @JsonProperty("previous_questions")
+    private java.util.List<String> previousQuestions;
 }

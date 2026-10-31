@@ -16,7 +16,16 @@ import java.util.UUID;
 @AllArgsConstructor
 public class InterviewSessionDetailResponse {
     private UUID sessionId;
-    private UUID userId;
+    private UUID retryOfSessionId;
+    private String interviewMode;
+    private Long userId;
+    private Integer durationMinutes;
+    private Instant deadline;
+    private String language;
+    private Boolean strictMode;
+    private Boolean lastQuestionAsked;
+    private String jobDescription;
+    private UUID pendingTurnId;
     private String personaCode;
     private String personaName;
     private String targetRole;

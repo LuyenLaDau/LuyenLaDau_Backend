@@ -154,6 +154,8 @@ public class DockerExecutionEngine implements ExecutionEngine {
         long cpuQuota = (long) config.getCpuCount() * cpuPeriod;
 
         HostConfig hostConfig = HostConfig.newHostConfig()
+                .withLogConfig(new LogConfig(LogConfig.LoggingType.JSON_FILE,
+                        java.util.Map.of("max-size", "2m", "max-file", "1")))
                 // Network isolation
                 .withNetworkMode("none")
                 // Memory limits (hard + swap = same to prevent swap usage)
@@ -253,7 +255,7 @@ public class DockerExecutionEngine implements ExecutionEngine {
      * Collect stdout or stderr logs from a container.
      */
     private String collectLogs(String containerId, boolean stdout) {
-        StringBuilder output = new StringBuilder();
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
 
         try {
             dockerClient.logContainerCmd(containerId)
@@ -264,8 +266,9 @@ public class DockerExecutionEngine implements ExecutionEngine {
                     .exec(new ResultCallback.Adapter<Frame>() {
                         @Override
                         public void onNext(Frame frame) {
-                            if (frame.getPayload() != null) {
-                                output.append(new String(frame.getPayload(), StandardCharsets.UTF_8));
+                            if (frame.getPayload() != null && output.size() < config.getMaxOutputBytes()) {
+                                int remaining = config.getMaxOutputBytes() - output.size();
+                                output.write(frame.getPayload(), 0, Math.min(remaining, frame.getPayload().length));
                             }
                         }
                     })
@@ -277,7 +280,7 @@ public class DockerExecutionEngine implements ExecutionEngine {
             log.warn("Failed to collect logs for container {}: {}", containerId.substring(0, 12), e.getMessage());
         }
 
-        return output.toString();
+        return output.toString(StandardCharsets.UTF_8);
     }
 
     // ──────────────────────────────────────────────────────────────────────

@@ -1,0 +1,76 @@
+package com.luyenladau.domain.evaluation.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.luyenladau.common.dto.resposne.ai.CvRateAiResponse;
+import com.luyenladau.common.exception.AppException;
+import com.luyenladau.domain.evaluation.entity.CvEvaluation;
+import com.luyenladau.domain.evaluation.repository.CvEvaluationRepository;
+import com.luyenladau.integration.ai.client.AiFeginClient;
+import com.luyenladau.integration.cloudinary.CloudinaryService;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.*;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+
+@ExtendWith(MockitoExtension.class)
+class EvaluationServiceTest {
+    @Mock AiFeginClient ai;
+    @Mock CvEvaluationRepository repository;
+    @Mock CloudinaryService cloudinary;
+    EvaluationService service;
+    MockMultipartFile file = new MockMultipartFile("file", "cv.pdf", "application/pdf", "%PDF-private CV".getBytes());
+
+    @BeforeEach void setup() { service = new EvaluationService(ai, repository, new ObjectMapper(), cloudinary); }
+
+    @Test void anonymousHistoryDoesNotFallBackToEveryUsersCv() {
+        assertThrows(AppException.class, () -> service.getCvEvaluationHistory(null));
+        verifyNoInteractions(repository);
+    }
+    @Test void emptyOwnedHistoryStaysEmpty() {
+        when(repository.findHistory(42L)).thenReturn(List.of());
+        assertTrue(service.getCvEvaluationHistory(42L).isEmpty());
+        verify(repository, never()).findAll();
+    }
+    @Test void foreignCvCannotBeReadOrDownloaded() {
+        UUID id = UUID.randomUUID();
+        assertThrows(AppException.class, () -> service.getCvEvaluationDetail(id, 42L));
+        assertThrows(AppException.class, () -> service.getDocument(id, 42L));
+        verify(repository, times(2)).findByIdAndUserId(id, 42L);
+    }
+    @Test void unavailableAiDoesNotSaveFakeScore() {
+        when(ai.rateCv(any(), any(), any())).thenThrow(new RuntimeException("offline"));
+        assertThrows(AppException.class, () -> service.rateCv(file, "Backend", "SQL", 42L));
+        verify(repository, never()).save(any());
+    }
+    @Test void missingAiScoreCannotBecomeACompletedEvaluation() {
+        when(ai.rateCv(any(), any(), any())).thenReturn(CvRateAiResponse.builder().status("success")
+                .data(CvRateAiResponse.CvRateData.builder().totalScore(75.0).build()).build());
+        assertThrows(AppException.class, () -> service.rateCv(file, "Backend", "SQL", 42L));
+        verify(repository, never()).save(any());
+    }
+    @Test void storesPrivateOriginalAndIgnoresCallerHostedUrl() throws Exception {
+        when(ai.rateCv(any(), any(), any())).thenReturn(CvRateAiResponse.builder().status("success").data(
+                CvRateAiResponse.CvRateData.builder().totalScore(67.0).hardSkillScore(60.0).experienceScore(70.0).atsScore(80.0).build()).build());
+        when(repository.save(any())).thenAnswer(i -> { CvEvaluation e = i.getArgument(0); e.setId(UUID.randomUUID()); return e; });
+        var response = service.rateCv(file, "Backend", "SQL", "https://untrusted.test/cv.pdf", 42L);
+        var capture = ArgumentCaptor.forClass(CvEvaluation.class);
+        verify(repository).save(capture.capture());
+        assertEquals(42L, capture.getValue().getUserId());
+        assertArrayEquals(file.getBytes(), capture.getValue().getFileContent());
+        assertNull(capture.getValue().getFileUrl());
+        assertEquals("/evaluations/cv/" + response.getId() + "/document", response.getFileUrl());
+    }
+    @Test void retryWithSameRequestReturnsSavedResultWithoutCallingAi() throws Exception {
+        UUID request = UUID.randomUUID(), id = UUID.randomUUID();
+        CvEvaluation existing = CvEvaluation.builder().id(id).userId(42L).fileContent(file.getBytes()).build();
+        when(repository.findByRequestIdAndUserId(request, 42L)).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndUserId(id, 42L)).thenReturn(Optional.of(existing));
+        assertEquals(id.toString(), service.rateCv(file, "Backend", "SQL", null, 42L, request).getId());
+        verifyNoInteractions(ai);
+    }
+}

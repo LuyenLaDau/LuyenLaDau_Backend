@@ -29,6 +29,13 @@ public class JwtService {
     @Value("${jwt.access-token-expiration-ms}")
     private long accessTokenExpirationMs;
 
+    @jakarta.annotation.PostConstruct
+    public void validateConfiguration() {
+        if (secretKey == null || secretKey.isBlank() || Decoders.BASE64.decode(secretKey).length < 32) {
+            throw new IllegalStateException("Configure JWT_SECRET as a random Base64 key containing at least 32 bytes");
+        }
+    }
+
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
     }
@@ -48,6 +55,11 @@ public class JwtService {
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
         final String username = extractUsername(token);
+        if (userDetails instanceof AccountPrincipal account) {
+            Object claim = extractAllClaims(token).get("sv");
+            long version = claim instanceof Number number ? number.longValue() : 0;
+            if (version != account.getSessionVersion()) return false;
+        }
         return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
     }
 

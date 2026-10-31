@@ -20,8 +20,19 @@ public class CvEvaluation {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Column(name = "owner_user_id")
+    private Long userId;
     @Column(name = "user_id")
-    private UUID userId;
+    private UUID legacyUserId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_user_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_cv_evaluation_owner"))
+    private com.luyenladau.domain.auth.entity.User owner;
+    @Column(unique = true)
+    private UUID requestId;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARBINARY)
+    @Column(columnDefinition = "bytea")
+    private byte[] fileContent;
 
     @Column(name = "candidate_name", length = 150)
     private String candidateName;

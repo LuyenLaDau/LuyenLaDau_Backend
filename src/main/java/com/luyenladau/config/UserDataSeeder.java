@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 @Component
+@org.springframework.context.annotation.Profile({"demo", "test"})
 @RequiredArgsConstructor
 @Slf4j
 @Order(1) // Run before other seeders
@@ -25,7 +26,6 @@ public class UserDataSeeder implements CommandLineRunner {
     public void run(String... args) {
         int created = 0;
 
-        // --- Seed USER account ---
         if (!userRepository.existsByEmail("user@luyenladau.com")) {
             User user = User.builder()
                     .username("user")
@@ -39,7 +39,6 @@ public class UserDataSeeder implements CommandLineRunner {
             log.info("Seeded USER account: user@luyenladau.com");
         }
 
-        // --- Seed ADMIN account ---
         if (!userRepository.existsByEmail("admin@luyenladau.com")) {
             User admin = User.builder()
                     .username("admin")

@@ -51,6 +51,11 @@ public class RefreshTokenService {
                 .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
     }
 
+    public Long ownerId(String token) {
+        return refreshTokenRepository.findOwnerId(token)
+                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
+    }
+
     @Transactional
     public void deleteByToken(String token) {
         refreshTokenRepository.deleteByToken(token);
