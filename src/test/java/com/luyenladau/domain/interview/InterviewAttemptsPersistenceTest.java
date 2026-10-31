@@ -51,5 +51,13 @@ class InterviewAttemptsPersistenceTest {
         assertEquals(0, second.getContent().getFirst().overallScore().compareTo(BigDecimal.ZERO));
         assertEquals("Tech Lead", second.getContent().getFirst().personaName());
         assertEquals(1, feedback.count());
+        var current = org.mockito.Mockito.mock(com.luyenladau.domain.auth.service.CurrentUserService.class);
+        org.mockito.Mockito.when(current.requireId()).thenReturn(owner.getId());
+        var service = new com.luyenladau.domain.interview.service.InterviewService(sessions, null, null, null, null, current, null, null);
+        var grouped = service.getAttemptGroups(0, 1);
+        assertEquals(1, grouped.getTotalElements()); assertEquals(1, grouped.getTotalPages());
+        assertEquals(old.getId(), grouped.getContent().getFirst().original().sessionId());
+        assertEquals(0, grouped.getContent().getFirst().original().overallScore().compareTo(BigDecimal.ZERO));
+        assertEquals(retry.getId(), grouped.getContent().getFirst().retries().getFirst().sessionId());
     }
 }

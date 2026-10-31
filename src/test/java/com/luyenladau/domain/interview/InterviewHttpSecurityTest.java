@@ -44,7 +44,7 @@ class InterviewHttpSecurityTest {
 
     @Test void anonymousCvInterviewAndDashboardRequestsAre401() throws Exception {
         for (String path : List.of("/evaluations/cv/history", "/evaluations/cv/" + UUID.randomUUID(),
-                "/interviews/history", "/interviews/attempts", "/interviews/" + UUID.randomUUID(), "/interviews/ai-access", "/dashboard/overview", "/auth/me")) {
+                "/interviews/history", "/interviews/attempts", "/interviews/attempt-groups", "/api/interviews/attempt-groups", "/interviews/" + UUID.randomUUID(), "/interviews/ai-access", "/dashboard/overview", "/auth/me")) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
         verifyNoInteractions(interviews, evaluations, currentUser);
@@ -52,6 +52,13 @@ class InterviewHttpSecurityTest {
     @Test void publicPersonaCatalogueRemainsReadable() throws Exception {
         when(interviews.getAllPersonas()).thenReturn(List.of());
         mvc.perform(get("/interviews/personas")).andExpect(status().isOk());
+    }
+    @Test @WithMockUser
+    void groupedHistoryUsesGroupPaginationAndDoesNotAcceptAnOwnerFromTheRequest() throws Exception {
+        when(interviews.getAttemptGroups(1, 12)).thenReturn(org.springframework.data.domain.Page.empty());
+        mvc.perform(get("/interviews/attempt-groups?page=1&size=12&userId=999")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.content").isArray());
+        verify(interviews).getAttemptGroups(1, 12);
     }
     @Test void removedVoiceCallbackIsNotAnAnonymousWritePath() throws Exception {
         mvc.perform(post("/internal/interviews/" + UUID.randomUUID() + "/voice-events").header("X-Internal-API-Key", "old-key")

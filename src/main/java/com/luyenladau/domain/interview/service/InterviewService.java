@@ -318,6 +318,54 @@ public class InterviewService {
     }
 
     @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<InterviewAttemptGroupResponse> getAttemptGroups(int page, int size) {
+        if (page < 0 || size < 1 || size > 48) throw new AppException(ErrorCode.INVALID_REQUEST);
+        // Resolve ancestry before pagination, using only this owner's lightweight summaries.
+        // Messages, CV/JD and feedback details are not loaded for the history list.
+        var attempts = sessionRepository.findAttempts(currentUser.requireId(), org.springframework.data.domain.Pageable.unpaged()).getContent();
+        Map<UUID, InterviewAttemptResponse> byId = new HashMap<>();
+        attempts.forEach(attempt -> byId.put(attempt.sessionId(), attempt));
+        Map<UUID, UUID> roots = new HashMap<>();
+        Map<UUID, List<InterviewAttemptResponse>> groups = new LinkedHashMap<>();
+        for (var attempt : attempts) {
+            UUID root = historyRoot(attempt.sessionId(), byId, roots);
+            groups.computeIfAbsent(root, ignored -> new ArrayList<>()).add(attempt);
+        }
+        var chronological = Comparator.comparing(InterviewAttemptResponse::startedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(InterviewAttemptResponse::sessionId);
+        var result = groups.entrySet().stream().map(entry -> {
+            var members = entry.getValue();
+            var retries = members.stream().filter(attempt -> !attempt.sessionId().equals(entry.getKey())).sorted(chronological).toList();
+            Instant latest = members.stream().map(InterviewAttemptResponse::startedAt).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
+            return new InterviewAttemptGroupResponse(byId.get(entry.getKey()), retries, latest);
+        }).toList();
+        var pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        int from = (int) Math.min(pageable.getOffset(), result.size());
+        int to = Math.min(from + size, result.size());
+        return new org.springframework.data.domain.PageImpl<>(result.subList(from, to), pageable, result.size());
+    }
+
+    private UUID historyRoot(UUID id, Map<UUID, InterviewAttemptResponse> byId, Map<UUID, UUID> roots) {
+        Set<UUID> visited = new LinkedHashSet<>();
+        UUID cursor = id;
+        while (!roots.containsKey(cursor)) {
+            if (!visited.add(cursor)) {
+                // Legacy corrupt cycles must not hang history or hide any owned attempt.
+                UUID cycle = cursor;
+                cursor = visited.stream().dropWhile(value -> !value.equals(cycle)).min(UUID::compareTo).orElse(cursor);
+                break;
+            }
+            UUID parent = byId.get(cursor).retryOfSessionId();
+            // Never fetch an absent/foreign ancestor just to complete a history group.
+            if (parent == null || !byId.containsKey(parent)) break;
+            cursor = parent;
+        }
+        UUID root = roots.getOrDefault(cursor, cursor);
+        visited.forEach(value -> roots.put(value, root));
+        return root;
+    }
+
+    @Transactional(readOnly = true)
     public InterviewFeedbackResponse getSessionFeedback(UUID id) {
         owned(id, currentUser.requireId());
         return mapToFeedbackResponse(feedbackRepository.findBySessionId(id)

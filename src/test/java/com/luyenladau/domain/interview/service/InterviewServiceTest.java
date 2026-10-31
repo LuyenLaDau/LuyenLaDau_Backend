@@ -213,6 +213,67 @@ class InterviewServiceTest {
         assertThrows(AppException.class, () -> service.getAttempts(0, 0));
     }
 
+    private com.luyenladau.common.dto.resposne.interview.InterviewAttemptResponse historyAttempt(UUID id, UUID parent, long time) {
+        return new com.luyenladau.common.dto.resposne.interview.InterviewAttemptResponse(id, parent, "Engineer", SeniorityLevel.SENIOR,
+                "Tech Lead", 15, "vi", false, SessionStatus.COMPLETED, Instant.ofEpochSecond(time), null, BigDecimal.ZERO);
+    }
+
+    @Test void groupsNestedAndBranchedRetriesBeforePaginationUnderTheActualOriginal() {
+        UUID root = UUID.randomUUID(), other = UUID.randomUUID(), first = UUID.randomUUID(), second = UUID.randomUUID(), branch = UUID.randomUUID();
+        var original = historyAttempt(root, null, 1);
+        var child = historyAttempt(first, root, 4);
+        var grandchild = historyAttempt(second, first, 6);
+        var sibling = historyAttempt(branch, root, 5);
+        when(sessionRepository.findAttempts(eq(owner), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(
+                List.of(grandchild, sibling, child, historyAttempt(other, null, 2), original)));
+        var page = service.getAttemptGroups(0, 1);
+        assertEquals(2, page.getTotalElements()); assertEquals(2, page.getTotalPages());
+        var group = page.getContent().getFirst();
+        assertEquals(original, group.original()); assertEquals(BigDecimal.ZERO, group.original().overallScore());
+        assertEquals(List.of(child, sibling, grandchild), group.retries());
+        assertEquals(Instant.ofEpochSecond(6), group.lastPracticedAt());
+        assertEquals(other, service.getAttemptGroups(1, 1).getContent().getFirst().original().sessionId());
+        var empty = service.getAttemptGroups(2, 1);
+        assertTrue(empty.isEmpty()); assertEquals(2, empty.getTotalElements());
+        verify(sessionRepository, times(3)).findAttempts(owner, org.springframework.data.domain.Pageable.unpaged());
+        verifyNoInteractions(messageRepository, feedbackRepository, aiFeignClient, streams);
+    }
+
+    @Test void missingOrForeignAncestorsDoNotHideOwnedHistoryOrMergeIndependentSessionsWithTheSameRole() {
+        UUID missing = UUID.randomUUID(), child = UUID.randomUUID(), grandchild = UUID.randomUUID(), separate = UUID.randomUUID();
+        var visible = historyAttempt(child, missing, 1);
+        var retry = historyAttempt(grandchild, child, 3);
+        when(sessionRepository.findAttempts(eq(owner), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(
+                List.of(retry, historyAttempt(separate, null, 2), visible)));
+        var page = service.getAttemptGroups(0, 12);
+        assertEquals(2, page.getTotalElements());
+        assertEquals(visible, page.getContent().getFirst().original());
+        assertEquals(List.of(retry), page.getContent().getFirst().retries());
+        assertEquals(separate, page.getContent().getLast().original().sessionId());
+        verify(sessionRepository).findAttempts(owner, org.springframework.data.domain.Pageable.unpaged());
+        verify(sessionRepository, never()).findById(any());
+        verifyNoInteractions(messageRepository, feedbackRepository);
+    }
+
+    @Test void corruptLegacyCyclesHaveAStableRootAndDoNotHangOrDuplicateHistory() {
+        UUID a = new UUID(0, 1), b = new UUID(0, 2), c = new UUID(0, 3);
+        when(sessionRepository.findAttempts(eq(owner), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(
+                List.of(historyAttempt(c, a, 3), historyAttempt(b, a, 2), historyAttempt(a, b, 1))));
+        var result = service.getAttemptGroups(0, 12);
+        assertEquals(1, result.getTotalElements());
+        assertEquals(a, result.getContent().getFirst().original().sessionId());
+        assertEquals(List.of(b, c), result.getContent().getFirst().retries().stream().map(attempt -> attempt.sessionId()).toList());
+    }
+
+    @Test void groupedHistoryValidatesPaginationAndPreservesAnEmptyHistory() {
+        assertThrows(AppException.class, () -> service.getAttemptGroups(-1, 12));
+        assertThrows(AppException.class, () -> service.getAttemptGroups(0, 0));
+        assertThrows(AppException.class, () -> service.getAttemptGroups(0, 49));
+        verifyNoInteractions(sessionRepository);
+        when(sessionRepository.findAttempts(eq(owner), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        assertEquals(0, service.getAttemptGroups(0, 12).getTotalElements());
+    }
+
     @Test void answerIsDurableBeforeAiRunsAndRetryIsIdempotent() {
         var request = turn();
         when(aiFeignClient.processInterviewTurn(any())).thenAnswer(i -> {

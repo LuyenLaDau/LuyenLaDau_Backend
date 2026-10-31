@@ -38,6 +38,13 @@ public class InterviewController {
                 .result(interviewService.getAttempts(page, size)).build();
     }
 
+    @GetMapping("/attempt-groups")
+    public ApiResponse<org.springframework.data.domain.Page<com.luyenladau.common.dto.resposne.interview.InterviewAttemptGroupResponse>> attemptGroups(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "12") int size) {
+        return ApiResponse.<org.springframework.data.domain.Page<com.luyenladau.common.dto.resposne.interview.InterviewAttemptGroupResponse>>builder()
+                .result(interviewService.getAttemptGroups(page, size)).build();
+    }
+
     @PostMapping("/{sessionId}/retry")
     public ApiResponse<InterviewSessionDetailResponse> retry(@PathVariable UUID sessionId, @Valid @RequestBody RetryRequest request) {
         return ApiResponse.<InterviewSessionDetailResponse>builder()
