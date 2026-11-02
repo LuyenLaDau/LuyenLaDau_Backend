@@ -52,6 +52,13 @@ public class User {
     private String googleId;
 
     @Builder.Default
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean enabled = true;
+    @Column(length = 500) private String disabledReason;
+    private java.time.Instant disabledAt;
+    private java.time.Instant lastLoginAt;
+
+    @Builder.Default
     @Column(nullable = false, columnDefinition = "bigint default 0")
     private Long sessionVersion = 0L;
 

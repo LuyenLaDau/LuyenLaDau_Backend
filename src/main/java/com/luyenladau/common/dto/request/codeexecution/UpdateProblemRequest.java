@@ -26,6 +26,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UpdateProblemRequest {
+    @jakarta.validation.constraints.PositiveOrZero private Long version;
 
     @Size(max = 10, message = "Code must be at most 10 characters")
     @Pattern(regexp = "(?s).*\\S.*", message = "Code must not be blank")

@@ -19,6 +19,7 @@ import java.util.List;
 public class ProblemResponse {
 
     private Long id;
+    private String status;
     private String code;
     private String title;
     private String difficulty;

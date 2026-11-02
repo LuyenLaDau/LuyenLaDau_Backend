@@ -34,6 +34,7 @@ public class AdminProblemService {
     private final SubmissionRepository submissionRepository;
     private final ObjectMapper objectMapper;
     private final ExecutionLimits executionLimits;
+    private final com.luyenladau.domain.admin.service.AdminAuditService audit;
 
     /**
      * Paginated list of problems for admin (includes test case count).
@@ -89,6 +90,7 @@ public class AdminProblemService {
         }
 
         Problem problem = Problem.builder()
+                .status(request.getStatus() == null ? com.luyenladau.common.enums.ContentStatus.DRAFT : com.luyenladau.common.enums.ContentStatus.valueOf(request.getStatus()))
                 .code(request.getCode())
                 .title(request.getTitle())
                 .difficulty(difficultyEnum)
@@ -118,6 +120,8 @@ public class AdminProblemService {
         }
 
         problem = problemRepository.save(problem);
+        problemRepository.flush();
+        audit.record("PROBLEM_CREATED", "PROBLEM", problem.getId(), Map.of(), snapshot(problem));
         log.info("Admin created problem: {} — {}", problem.getCode(), problem.getTitle());
 
         return toAdminDetailResponse(problem);
@@ -131,6 +135,9 @@ public class AdminProblemService {
         validateTimeLimit(request.getTimeLimitSeconds());
         Problem problem = problemRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+
+        if (request.getVersion() != null && !Objects.equals(request.getVersion(), problem.getVersion())) throw new AppException(ErrorCode.STALE_CONTENT);
+        var before = snapshot(problem);
 
         // Update code (check uniqueness if changed)
         if (request.getCode() != null && !request.getCode().equals(problem.getCode())) {
@@ -200,6 +207,8 @@ public class AdminProblemService {
         }
 
         problem = problemRepository.save(problem);
+        problemRepository.flush();
+        audit.record("PROBLEM_UPDATED", "PROBLEM", id, before, snapshot(problem));
         log.info("Admin updated problem id={}: {} — {}", id, problem.getCode(), problem.getTitle());
 
         return toAdminDetailResponse(problem);
@@ -213,11 +222,30 @@ public class AdminProblemService {
         Problem problem = problemRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
 
-        // Cascade delete submissions for this problem
-        submissionRepository.deleteByProblemId(id);
+        var before = snapshot(problem);
+        problem.setStatus(com.luyenladau.common.enums.ContentStatus.ARCHIVED);
+        problemRepository.save(problem);
+        audit.record("PROBLEM_ARCHIVED", "PROBLEM", id, before, snapshot(problem));
+    }
 
-        problemRepository.delete(problem);
-        log.info("Admin deleted problem id={}: {} — {}", id, problem.getCode(), problem.getTitle());
+    @Transactional
+    public AdminProblemResponse setStatus(Long id, com.luyenladau.common.enums.ContentStatus status, Long version) {
+        var problem = problemRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+        if (!Objects.equals(version, problem.getVersion())) throw new AppException(ErrorCode.STALE_CONTENT);
+        if (status == com.luyenladau.common.enums.ContentStatus.PUBLISHED && (problem.getTestCases().isEmpty()
+                || parseLanguages(problem.getBoilerplateCode()).isEmpty() || problem.getDescription() == null || problem.getDescription().isBlank()))
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        var before = snapshot(problem); problem.setStatus(status); problemRepository.save(problem); problemRepository.flush();
+        audit.record("PROBLEM_STATUS_CHANGED", "PROBLEM", id, before, snapshot(problem));
+        return toAdminDetailResponse(problem);
+    }
+
+    private Map<String, Object> snapshot(Problem problem) {
+        var result = new LinkedHashMap<String, Object>();
+        result.put("code", problem.getCode()); result.put("title", problem.getTitle()); result.put("status", problem.getStatus());
+        result.put("version", problem.getVersion()); result.put("difficulty", problem.getDifficulty()); result.put("category", problem.getCategory());
+        result.put("description", problem.getDescription()); result.put("tests", problem.getTestCases().size());
+        return result;
     }
 
     // ── Mapping helpers ──────────────────────────────────────
@@ -231,6 +259,7 @@ public class AdminProblemService {
     private AdminProblemResponse toAdminListResponse(Problem p) {
         return AdminProblemResponse.builder()
                 .id(p.getId())
+                .status(p.getStatus().name()).version(p.getVersion())
                 .code(p.getCode())
                 .title(p.getTitle())
                 .difficulty(p.getDifficulty().name())
@@ -247,6 +276,7 @@ public class AdminProblemService {
     private AdminProblemResponse toAdminDetailResponse(Problem p) {
         return AdminProblemResponse.builder()
                 .id(p.getId())
+                .status(p.getStatus().name()).version(p.getVersion())
                 .code(p.getCode())
                 .title(p.getTitle())
                 .difficulty(p.getDifficulty().name())

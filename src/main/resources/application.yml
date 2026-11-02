@@ -4,6 +4,9 @@ server:
     context-path: /
 
 spring:
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    locations: classpath:db/production
   data:
     redis:
       host: ${REDIS_HOST:localhost}

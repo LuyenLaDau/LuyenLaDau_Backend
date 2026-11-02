@@ -24,6 +24,11 @@ public class QuestionBank {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+    @Column(unique = true, length = 64) private String fingerprint;
+    @Enumerated(EnumType.STRING) @Builder.Default
+    @Column(nullable = false, columnDefinition = "varchar(20) default 'PUBLISHED'")
+    private com.luyenladau.common.enums.ContentStatus status = com.luyenladau.common.enums.ContentStatus.PUBLISHED;
+    @Version @Builder.Default @Column(nullable = false, columnDefinition = "bigint default 0") private Long version = 0L;
 
     @Column(nullable = false, length = 100)
     private String category;

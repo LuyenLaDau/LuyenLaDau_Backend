@@ -14,6 +14,7 @@ public class AccountEmailJob {
     private int attempts;
     private Instant nextAttemptAt;
     private boolean failed;
+    @Column(length = 80) private String lastFailure;
     @Column(length=36) private String revision;
     private Instant dispatchedUntil;
 }

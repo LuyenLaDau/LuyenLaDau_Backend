@@ -42,7 +42,7 @@ public class AdminQuestionBankController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Page<QuestionBankResponse> questionPage = questionBankService.getQuestions(
+        Page<QuestionBankResponse> questionPage = questionBankService.getAdminQuestions(
                 category, level, domain, keyword, page, size);
 
         Map<String, Object> result = new HashMap<>();
@@ -66,7 +66,7 @@ public class AdminQuestionBankController {
      */
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<QuestionBankResponse>> getQuestionById(@PathVariable UUID id) {
-        QuestionBankResponse question = questionBankService.getQuestionById(id);
+        QuestionBankResponse question = questionBankService.getAdminQuestionById(id);
         return ResponseEntity.ok(
                 ApiResponse.<QuestionBankResponse>builder()
                         .message("Question retrieved successfully")
@@ -137,7 +137,7 @@ public class AdminQuestionBankController {
         questionBankService.deleteQuestion(id);
         return ResponseEntity.ok(
                 ApiResponse.<Void>builder()
-                        .message("Question deleted successfully")
+                        .message("Question archived successfully")
                         .build()
         );
     }
@@ -148,12 +148,17 @@ public class AdminQuestionBankController {
      */
     @GetMapping("/filters")
     public ResponseEntity<ApiResponse<QuestionBankFiltersResponse>> getFilters() {
-        QuestionBankFiltersResponse filters = questionBankService.getFilters();
+        QuestionBankFiltersResponse filters = questionBankService.getAdminFilters();
         return ResponseEntity.ok(
                 ApiResponse.<QuestionBankFiltersResponse>builder()
                         .message("Filters retrieved successfully")
                         .result(filters)
                         .build()
         );
+    }
+
+    @PutMapping("/{id}/status")
+    public ApiResponse<QuestionBankResponse> status(@PathVariable UUID id, @Valid @RequestBody com.luyenladau.common.dto.request.ContentStatusRequest request) {
+        return ApiResponse.<QuestionBankResponse>builder().result(questionBankService.setStatus(id, request.status(), request.version())).build();
     }
 }

@@ -20,7 +20,7 @@ public class Judge0Config {
 
     /**
      * Authentication token for Judge0 API.
-     * Required for RapidAPI; for self-hosted, set in JUDGE0_AUTHN_TOKEN env var of Judge0.
+     * Required for RapidAPI; for self-hosted, configure Judge0 AUTHN_TOKEN with the same value.
      */
     private String authToken;
 

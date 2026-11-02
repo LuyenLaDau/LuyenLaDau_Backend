@@ -35,4 +35,20 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             @Param("search") String search,
             Pageable pageable
     );
+
+    @Query(value = "SELECT * FROM problems p WHERE p.status = 'PUBLISHED' AND " +
+           "(CAST(:difficulty AS text) IS NULL OR p.difficulty = CAST(:difficulty AS text)) AND " +
+           "(CAST(:category AS text) IS NULL OR p.category = CAST(:category AS text)) AND " +
+           "(CAST(:search AS text) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:search AS text), '%')))",
+           countQuery = "SELECT COUNT(*) FROM problems p WHERE p.status = 'PUBLISHED' AND " +
+           "(CAST(:difficulty AS text) IS NULL OR p.difficulty = CAST(:difficulty AS text)) AND " +
+           "(CAST(:category AS text) IS NULL OR p.category = CAST(:category AS text)) AND " +
+           "(CAST(:search AS text) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:search AS text), '%')))",
+           nativeQuery = true)
+    Page<Problem> findPublishedWithFilters(
+            @Param("difficulty") String difficulty,
+            @Param("category") String category,
+            @Param("search") String search,
+            Pageable pageable
+    );
 }

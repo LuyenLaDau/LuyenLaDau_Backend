@@ -23,6 +23,7 @@ import java.util.Map;
  * Existing installations and later admin edits/deletions are preserved.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.seed-content", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Slf4j
 public class ProblemDataSeeder implements CommandLineRunner {

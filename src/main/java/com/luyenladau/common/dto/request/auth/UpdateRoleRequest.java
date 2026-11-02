@@ -16,4 +16,6 @@ public class UpdateRoleRequest {
     @NotBlank(message = "Role is required")
     @Pattern(regexp = "^(USER|ADMIN)$", message = "Role must be USER or ADMIN")
     private String role;
+    @jakarta.validation.constraints.Size(max = 128) private String currentPassword;
+    @jakarta.validation.constraints.Size(max = 8192) private String googleIdToken;
 }

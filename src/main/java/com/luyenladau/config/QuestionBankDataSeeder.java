@@ -18,6 +18,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.seed-content", havingValue = "true", matchIfMissing = true)
 @Order(3)
 @RequiredArgsConstructor
 public class QuestionBankDataSeeder implements CommandLineRunner {

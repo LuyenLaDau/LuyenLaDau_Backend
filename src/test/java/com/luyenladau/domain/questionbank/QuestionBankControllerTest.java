@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(value = QuestionBankController.class, properties = {"debug=false", "logging.level.root=WARN"})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class, QuestionBankService.class})
 class QuestionBankControllerTest {
+    @org.springframework.boot.test.mock.mockito.MockBean com.luyenladau.domain.admin.service.AdminAuditService audit;
     @org.springframework.boot.test.mock.mockito.MockBean com.luyenladau.config.RedisRateLimiter rateLimiter;
 
     @Autowired MockMvc mvc;
@@ -81,17 +82,17 @@ class QuestionBankControllerTest {
         mvc.perform(request(HttpMethod.valueOf(method), mutationPath(method, prefix))
                         .contentType(MediaType.APPLICATION_JSON).content(mutationBody(method)))
                 .andExpect(status().isOk());
-        if ("DELETE".equals(method)) verify(repository).deleteById(ID);
-        else verify(repository).save(any(QuestionBank.class));
+        verify(repository).save(any(QuestionBank.class));
+        verify(repository, never()).deleteById(any());
     }
 
     @ParameterizedTest @ValueSource(strings = {"/question-bank", "/api/question-bank"})
     void anonymousCanReadQuestionsAndFilterOptions(String prefix) throws Exception {
-        when(repository.findWithFilters(any(), any(), any(), any(), any())).thenAnswer(
+        when(repository.findPublishedWithFilters(any(), any(), any(), any(), any())).thenAnswer(
                 invocation -> Page.empty(invocation.getArgument(4)));
-        when(repository.findDistinctCategories()).thenReturn(List.of("Technical"));
-        when(repository.findDistinctLevels()).thenReturn(List.of("Junior"));
-        when(repository.findDistinctDomains()).thenReturn(List.of("General Tech"));
+        when(repository.findPublishedDistinctCategories()).thenReturn(List.of("Technical"));
+        when(repository.findPublishedDistinctLevels()).thenReturn(List.of("Junior"));
+        when(repository.findPublishedDistinctDomains()).thenReturn(List.of("General Tech"));
         mvc.perform(get(prefix)).andExpect(status().isOk()).andExpect(jsonPath("$.result.content").isArray());
         mvc.perform(get(prefix + "/filters")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.categories[0]").value("Technical"));
@@ -104,11 +105,11 @@ class QuestionBankControllerTest {
     }
 
     @Test void maximumPageSizeIsBoundedAndSortHasATieBreaker() throws Exception {
-        when(repository.findWithFilters(any(), any(), any(), any(), any())).thenAnswer(
+        when(repository.findPublishedWithFilters(any(), any(), any(), any(), any())).thenAnswer(
                 invocation -> Page.empty(invocation.getArgument(4)));
         mvc.perform(get("/question-bank?size=100")).andExpect(status().isOk());
         var pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).findWithFilters(any(), any(), any(), any(), pageable.capture());
+        verify(repository).findPublishedWithFilters(any(), any(), any(), any(), pageable.capture());
         assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
         assertThat(pageable.getValue().getSort().getOrderFor("created_at")).isNotNull();
         assertThat(pageable.getValue().getSort().getOrderFor("id")).isNotNull();

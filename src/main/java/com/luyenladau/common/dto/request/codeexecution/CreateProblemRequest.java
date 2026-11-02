@@ -15,6 +15,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CreateProblemRequest {
+    @Pattern(regexp = "^(DRAFT|PUBLISHED)$") private String status;
 
     @NotBlank(message = "Problem code is required")
     @Size(max = 10, message = "Code must be at most 10 characters")

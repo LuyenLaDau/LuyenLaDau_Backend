@@ -1,5 +1,3 @@
-version: '3.8'
-
 # ─────────────────────────────────────────────────────────────
 # Judge0 CE — Self-hosted Code Execution System
 # 
@@ -7,7 +5,8 @@ version: '3.8'
 #   docker-compose -f docker-compose.judge0.yml up -d
 #
 # API will be available at: http://localhost:2358
-# Test: curl http://localhost:2358/system_info
+# Requires JUDGE0_AUTH_TOKEN, JUDGE0_POSTGRES_PASSWORD and JUDGE0_REDIS_PASSWORD.
+# Requests must include the X-Auth-Token header.
 # ─────────────────────────────────────────────────────────────
 
 x-judge0-common: &judge0-common
@@ -19,12 +18,14 @@ x-judge0-common: &judge0-common
     - POSTGRES_PORT=5432
     - POSTGRES_DB=judge0
     - POSTGRES_USER=judge0
-    - POSTGRES_PASSWORD=judge0password
+    - POSTGRES_PASSWORD=${JUDGE0_POSTGRES_PASSWORD:?Set JUDGE0_POSTGRES_PASSWORD}
     # ── Redis ──
     - REDIS_HOST=judge0-redis
     - REDIS_PORT=6379
+    - REDIS_PASSWORD=${JUDGE0_REDIS_PASSWORD:?Set JUDGE0_REDIS_PASSWORD}
     # ── Security ──
-    - JUDGE0_AUTHN_TOKEN=luyenladau-judge0-secret-token-2026
+    - AUTHN_TOKEN=${JUDGE0_AUTH_TOKEN:?Set JUDGE0_AUTH_TOKEN}
+    - AUTHN_HEADER=X-Auth-Token
     # ── Resource Limits ──
     - CPU_TIME_LIMIT=10
     - MAX_CPU_TIME_LIMIT=${JUDGE0_MAX_CPU_TIME_LIMIT:-60}
@@ -32,16 +33,20 @@ x-judge0-common: &judge0-common
     - WALL_TIME_LIMIT=20
     - MAX_WALL_TIME_LIMIT=120
     - MEMORY_LIMIT=256000
-    - MAX_PROCESSES_AND_OR_THREADS=64
+    - MAX_PROCESSES_AND_THREADS=64
     - ENABLE_NETWORK=false
     - MAX_FILE_SIZE=1024
     # ── Workers ──
     - RAILS_MAX_THREADS=8
+    - COUNT=${JUDGE0_WORKERS:-2}
   depends_on:
     judge0-db:
       condition: service_healthy
     judge0-redis:
       condition: service_healthy
+  entrypoint: ["/bin/bash", "/secure-entrypoint.sh"]
+  volumes:
+    - ./deploy/judge0-entrypoint.sh:/secure-entrypoint.sh:ro
 
 services:
   # ── Judge0 Server (API) ──
@@ -49,7 +54,10 @@ services:
     <<: *judge0-common
     container_name: judge0-server
     ports:
-      - "2358:2358"
+      - "127.0.0.1:${JUDGE0_PORT:-2358}:2358"
+    command: ["/api/scripts/server"]
+    mem_limit: 1g
+    cpus: 1.0
     privileged: true
 
   # ── Judge0 Workers (Code Execution) ──
@@ -57,6 +65,8 @@ services:
     <<: *judge0-common
     container_name: judge0-workers
     command: ["./scripts/workers"]
+    mem_limit: 2g
+    cpus: 2.0
     privileged: true
 
   # ── PostgreSQL for Judge0 (separate from main app DB) ──
@@ -67,7 +77,7 @@ services:
     environment:
       - POSTGRES_DB=judge0
       - POSTGRES_USER=judge0
-      - POSTGRES_PASSWORD=judge0password
+      - POSTGRES_PASSWORD=${JUDGE0_POSTGRES_PASSWORD:?Set JUDGE0_POSTGRES_PASSWORD}
     volumes:
       - judge0-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -81,11 +91,13 @@ services:
     image: redis:7-alpine
     container_name: judge0-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb"]
+    command: ["/bin/sh", "-ec", "exec redis-server --appendonly yes --maxmemory 128mb --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${JUDGE0_REDIS_PASSWORD:?Set JUDGE0_REDIS_PASSWORD}
     volumes:
       - judge0-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 10

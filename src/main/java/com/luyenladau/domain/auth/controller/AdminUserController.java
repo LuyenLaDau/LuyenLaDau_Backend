@@ -31,10 +31,11 @@ public class AdminUserController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> getUsers(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String role,
+            @RequestParam(required = false) Boolean enabled,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Page<AdminUserResponse> userPage = adminUserService.getUsers(keyword, role, page, size);
+        Page<AdminUserResponse> userPage = adminUserService.getUsers(keyword, role, enabled, page, size);
 
         Map<String, Object> result = new HashMap<>();
         result.put("content", userPage.getContent());
@@ -76,7 +77,7 @@ public class AdminUserController {
             @Valid @RequestBody UpdateRoleRequest request,
             Authentication authentication) {
 
-        AdminUserResponse user = adminUserService.updateUserRole(id, request.getRole(), authentication.getName());
+        AdminUserResponse user = adminUserService.updateUserRole(id, request.getRole(), authentication.getName(), request.getCurrentPassword(), request.getGoogleIdToken());
         return ResponseEntity.ok(
                 ApiResponse.<AdminUserResponse>builder()
                         .message("User role updated successfully")
@@ -94,11 +95,21 @@ public class AdminUserController {
             @PathVariable Long id,
             Authentication authentication) {
 
-        adminUserService.deleteUser(id, authentication.getName());
-        return ResponseEntity.ok(
-                ApiResponse.<Void>builder()
-                        .message("User deleted successfully")
-                        .build()
-        );
+        throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.INVALID_REQUEST);
+    }
+
+    public record StatusRequest(@jakarta.validation.constraints.NotNull Boolean enabled,
+            @jakarta.validation.constraints.Size(max = 500) String reason,
+            @jakarta.validation.constraints.Size(max = 128) String currentPassword,
+            @jakarta.validation.constraints.Size(max = 8192) String googleIdToken) {}
+
+    @PutMapping("/{id}/status")
+    public ApiResponse<AdminUserResponse> status(@PathVariable Long id, @Valid @RequestBody StatusRequest request, Authentication authentication) {
+        return ApiResponse.<AdminUserResponse>builder().result(adminUserService.setEnabled(id, request.enabled(), request.reason(),
+                authentication.getName(), request.currentPassword(), request.googleIdToken())).build();
+    }
+    @GetMapping("/statistics")
+    public ApiResponse<AdminUserService.Statistics> statistics() {
+        return ApiResponse.<AdminUserService.Statistics>builder().result(adminUserService.statistics()).build();
     }
 }

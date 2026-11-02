@@ -122,8 +122,13 @@ public class AdminProblemController {
         adminProblemService.deleteProblem(id);
         return ResponseEntity.ok(
                 ApiResponse.<Void>builder()
-                        .message("Problem deleted successfully")
+                        .message("Problem archived; submission history retained")
                         .build()
         );
+    }
+
+    @PutMapping("/{id}/status")
+    public ApiResponse<AdminProblemResponse> status(@PathVariable Long id, @Valid @RequestBody com.luyenladau.common.dto.request.ContentStatusRequest request) {
+        return ApiResponse.<AdminProblemResponse>builder().result(adminProblemService.setStatus(id, request.status(), request.version())).build();
     }
 }

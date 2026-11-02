@@ -56,6 +56,12 @@ public enum ErrorCode {
 
     PROBLEM_CODE_ALREADY_EXISTS(1202, "Problem code already exists", HttpStatus.CONFLICT),
     INVALID_DIFFICULTY(1203, "Invalid difficulty value", HttpStatus.BAD_REQUEST),
+    ACCOUNT_DISABLED(1204, "Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên.", HttpStatus.FORBIDDEN),
+    LAST_ADMIN_REQUIRED(1205, "Hệ thống phải còn ít nhất một quản trị viên đang hoạt động.", HttpStatus.CONFLICT),
+    ADMIN_CONFIRMATION_REQUIRED(1206, "Xác nhận bằng mật khẩu hiện tại hoặc tài khoản Google đã liên kết để tiếp tục.", HttpStatus.PRECONDITION_REQUIRED),
+    CONTENT_NOT_PUBLISHED(1207, "Nội dung chưa được xuất bản hoặc đã được lưu trữ.", HttpStatus.CONFLICT),
+    CONTENT_DUPLICATE(1208, "Nội dung câu hỏi bị trùng. Hãy kiểm tra trước khi nhập.", HttpStatus.CONFLICT),
+    STALE_CONTENT(1209, "Nội dung đã được người khác thay đổi. Hãy tải lại trước khi lưu.", HttpStatus.CONFLICT),
 
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),

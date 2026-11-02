@@ -15,6 +15,8 @@ import java.util.UUID;
 @AllArgsConstructor
 public class QuestionBankResponse {
     private UUID id;
+    private String status;
+    private Long version;
     private String category;
     private String domain;
     private List<String> targetRoles;

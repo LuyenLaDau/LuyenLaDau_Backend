@@ -51,6 +51,7 @@ public class AuthService {
         User user = locked(found.getId());
         if (user.getPassword() == null) throw new AppException(ErrorCode.ACCOUNT_GOOGLE_ONLY);
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        user.setLastLoginAt(java.time.Instant.now());
         return issueSession(user);
     }
 
@@ -92,6 +93,7 @@ public class AuthService {
         if (normalizeEmail(user.getEmail()).equals(email)) { user.setEmailVerified(true); user.setRegistrationPending(false); }
         user.setAuthProvider(user.getPassword() == null ? AuthProvider.GOOGLE : AuthProvider.BOTH);
         if (user.getAvatarUrl() == null) user.setAvatarUrl((String) payload.get("picture"));
+        user.setLastLoginAt(java.time.Instant.now());
         user = userRepository.save(user);
         return issueSession(user);
     }
@@ -129,6 +131,7 @@ public class AuthService {
     }
 
     public AuthResponse issueSession(User user) {
+        if (!user.isEnabled()) throw new AppException(ErrorCode.ACCOUNT_DISABLED);
         if (user.isRegistrationPending()) throw new AppException(ErrorCode.EMAIL_VERIFICATION_REQUIRED);
         var response = profile(user);
         Map<String, Object> claims = new HashMap<>();

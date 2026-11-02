@@ -30,6 +30,7 @@ public class SecurityConfig {
             "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email", "/auth/verification-code",
             "/interviews/personas", "/api/interviews/personas",
             "/actuator/health",
+            "/actuator/health/liveness", "/actuator/health/readiness",
             "/"
     };
 

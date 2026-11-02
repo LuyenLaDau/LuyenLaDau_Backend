@@ -20,6 +20,7 @@ public class AccountEmailDelivery {
         var owner = jobs.ownerId(id); if (owner.isEmpty()) return;
         var user = users.findLockedById(owner.get()).orElse(null); if (user == null) return;
         var job = jobs.findLockedById(id).orElse(null);
+        if (!user.isEnabled()) { if (job != null) jobs.delete(job); return; }
         if (job == null || !java.util.Objects.equals(job.getRevision(), revision) || job.isFailed() || job.getNextAttemptAt().isAfter(Instant.now()) || !mail.ready()) return;
         if (job.getPurpose() == Purpose.VERIFY_EMAIL && user.isEmailVerified()) { jobs.delete(job); return; }
         if (job.getPurpose() == Purpose.RESET_PASSWORD && user.getPasswordResetBlockedUntil() != null
@@ -29,6 +30,7 @@ public class AccountEmailDelivery {
         String token = resetOtp.create();
         try { mail.send(user.getEmail(), job.getPurpose(), token); }
         catch (org.springframework.mail.MailException error) {
+            job.setLastFailure(error instanceof org.springframework.mail.MailAuthenticationException ? "SMTP_AUTHENTICATION_FAILED" : "SMTP_DELIVERY_FAILED");
             job.setAttempts(job.getAttempts() + 1); job.setFailed(job.getAttempts() >= 5);
             job.setNextAttemptAt(Instant.now().plusSeconds(30L * job.getAttempts() * job.getAttempts()));
             job.setRevision(java.util.UUID.randomUUID().toString()); job.setDispatchedUntil(null);

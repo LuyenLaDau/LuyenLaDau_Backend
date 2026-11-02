@@ -2,148 +2,104 @@ package com.luyenladau.domain.auth.service;
 
 import com.luyenladau.common.dto.resposne.auth.AdminUserResponse;
 import com.luyenladau.common.enums.Role;
-import com.luyenladau.common.exception.AppException;
-import com.luyenladau.common.exception.ErrorCode;
+import com.luyenladau.common.exception.*;
 import com.luyenladau.domain.auth.entity.User;
-import com.luyenladau.domain.auth.repository.UserRepository;
-import com.luyenladau.domain.codeexecution.repository.SubmissionRepository;
+import com.luyenladau.domain.auth.repository.*;
+import com.luyenladau.domain.admin.service.*;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
+import java.util.*;
 
-@Service
-@RequiredArgsConstructor
-@Slf4j
+@Service @RequiredArgsConstructor
 public class AdminUserService {
+    private final UserRepository users;
+    private final AccountEmailJobRepository emailJobs;
+    private final RefreshTokenService refreshTokens;
+    private final AdminConfirmationService confirmation;
+    private final AdminAuditService audit;
 
-    private final UserRepository userRepository;
-    private final com.luyenladau.domain.auth.repository.AccountEmailJobRepository accountEmailJobs;
-    private final RefreshTokenService refreshTokenService;
-    private final SubmissionRepository submissionRepository;
-    private final com.luyenladau.domain.interview.repository.SessionMessageRepository messages;
-    private final com.luyenladau.domain.interview.repository.SessionFeedbackRepository feedbacks;
-    private final com.luyenladau.domain.interview.repository.InterviewSessionRepository interviews;
-    private final com.luyenladau.domain.evaluation.repository.CvEvaluationRepository evaluations;
-
-    /**
-     * Get paginated list of users with optional keyword search and role filter.
-     *
-     * @param keyword  search term (matches username or email, case-insensitive)
-     * @param role     filter by role (null = all roles)
-     * @param page     zero-based page number
-     * @param size     page size
-     */
-    public Page<AdminUserResponse> getUsers(String keyword, String role, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-
-        boolean hasKeyword = keyword != null && !keyword.isBlank();
-        boolean hasRole = role != null && !role.isBlank();
-
-        Page<User> users;
-
-        if (hasKeyword && hasRole) {
-            Role roleEnum = Role.valueOf(role.toUpperCase());
-            users = userRepository.searchByKeywordAndRole(keyword.trim(), roleEnum, pageable);
-        } else if (hasKeyword) {
-            users = userRepository.searchByKeyword(keyword.trim(), pageable);
-        } else if (hasRole) {
-            Role roleEnum = Role.valueOf(role.toUpperCase());
-            users = userRepository.findByRole(roleEnum, pageable);
-        } else {
-            users = userRepository.findAll(pageable);
+    public record Statistics(long total, long active, long suspended, long administrators, long verified, long awaitingVerification) {}
+    @Transactional(readOnly = true)
+    public Statistics statistics() {
+        return new Statistics(users.count(), users.countByEnabled(true), users.countByEnabled(false),
+                users.countByRoleAndEnabled(Role.ADMIN, true), users.countByEmailVerified(true), users.countByRegistrationPending(true));
+    }
+    @Transactional(readOnly = true)
+    public Page<AdminUserResponse> getUsers(String keyword, String role, int page, int size) { return getUsers(keyword, role, null, page, size); }
+    @Transactional(readOnly = true)
+    public Page<AdminUserResponse> getUsers(String keyword, String role, Boolean enabled, int page, int size) {
+        if (page < 0 || size < 1 || size > 48 || (keyword != null && keyword.length() > 200)) throw new AppException(ErrorCode.INVALID_REQUEST);
+        Role parsed = null;
+        if (role != null && !role.isBlank()) {
+            try { parsed = Role.valueOf(role.toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException invalid) { throw new AppException(ErrorCode.INVALID_REQUEST); }
         }
-
-        return users.map(this::toAdminUserResponse);
+        return users.searchAdminUsers(keyword == null || keyword.isBlank() ? null : keyword.trim(), parsed, enabled,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"))).map(this::response);
     }
+    @Transactional(readOnly = true)
+    public AdminUserResponse getUserById(Long id) { return response(users.findById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND))); }
 
-    /**
-     * Get a single user by ID.
-     */
-    public AdminUserResponse getUserById(Long id) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-        return toAdminUserResponse(user);
+    private User actor(List<User> administrators, String email) {
+        // Recheck actor after locking active administrators in a consistent ID order.
+        return administrators.stream().filter(user -> user.getEmail().equals(email) && user.isEnabled() && user.getRole() == Role.ADMIN)
+                .findFirst().orElseThrow(() -> new AppException(ErrorCode.ACCESS_DENIED));
     }
-
-    /**
-     * Update a user's role. Admin cannot change their own role.
-     *
-     * @param targetUserId  the user whose role is being changed
-     * @param newRole       the new role string ("USER" or "ADMIN")
-     * @param currentEmail  email of the admin performing the action (from JWT)
-     */
     @Transactional
-    public AdminUserResponse updateUserRole(Long targetUserId, String newRole, String currentEmail) {
-        User currentUser = userRepository.findByEmail(currentEmail)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
-        if (currentUser.getId().equals(targetUserId)) {
-            throw new AppException(ErrorCode.CANNOT_CHANGE_OWN_ROLE);
-        }
-
-        User targetUser = userRepository.findLockedById(targetUserId)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
-        Role roleEnum = Role.valueOf(newRole.toUpperCase());
-        targetUser.setRole(roleEnum);
-        targetUser = userRepository.save(targetUser);
-
-        log.info("Admin {} changed role of user {} (id={}) to {}",
-                currentEmail, targetUser.getEmail(), targetUserId, newRole);
-
-        return toAdminUserResponse(targetUser);
+    public AdminUserResponse updateUserRole(Long id, String role, String email, String password, String googleToken) {
+        Role requested;
+        try { requested = Role.valueOf(role); } catch (RuntimeException invalid) { throw new AppException(ErrorCode.INVALID_REQUEST); }
+        var administrators = users.lockActiveAdministrators();
+        var actor = actor(administrators, email);
+        if (actor.getId().equals(id)) throw new AppException(ErrorCode.CANNOT_CHANGE_OWN_ROLE);
+        confirmation.verify(actor, password, googleToken);
+        var target = users.findLockedById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (target.getRole() == requested) return response(target);
+        if (target.isEnabled() && target.getRole() == Role.ADMIN && requested != Role.ADMIN && administrators.size() <= 1)
+            throw new AppException(ErrorCode.LAST_ADMIN_REQUIRED);
+        var before = snapshot(target);
+        target.setRole(requested); revoke(target); users.save(target);
+        audit.record("USER_ROLE_CHANGED", "USER", id, before, snapshot(target));
+        return response(target);
     }
-
-    /**
-     * Delete a user. Admin cannot delete themselves.
-     *
-     * @param targetUserId  the user to delete
-     * @param currentEmail  email of the admin performing the action (from JWT)
-     */
     @Transactional
-    public void deleteUser(Long targetUserId, String currentEmail) {
-        User currentUser = userRepository.findByEmail(currentEmail)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
-        if (currentUser.getId().equals(targetUserId)) {
-            throw new AppException(ErrorCode.CANNOT_DELETE_SELF);
+    public AdminUserResponse setEnabled(Long id, boolean enabled, String reason, String email, String password, String googleToken) {
+        if (!enabled && (reason == null || reason.isBlank() || reason.length() > 500)) throw new AppException(ErrorCode.INVALID_REQUEST);
+        var administrators = users.lockActiveAdministrators();
+        var actor = actor(administrators, email);
+        if (actor.getId().equals(id)) throw new AppException(ErrorCode.CANNOT_DELETE_SELF);
+        confirmation.verify(actor, password, googleToken);
+        var target = users.findLockedById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (target.isEnabled() == enabled) return response(target);
+        if (!enabled && target.getRole() == Role.ADMIN && administrators.size() <= 1) throw new AppException(ErrorCode.LAST_ADMIN_REQUIRED);
+        var before = snapshot(target);
+        target.setEnabled(enabled); target.setDisabledAt(enabled ? null : Instant.now()); target.setDisabledReason(enabled ? null : reason.trim());
+        revoke(target);
+        if (!enabled) {
+            emailJobs.deleteByUserId(id);
+            target.setPasswordResetHash(null); target.setPasswordResetNonce(null); target.setPasswordResetExpiresAt(null);
+            target.setEmailVerificationHash(null); target.setEmailVerificationNonce(null); target.setEmailVerificationExpiresAt(null);
         }
-
-        User targetUser = userRepository.findLockedById(targetUserId)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
-        // Clean up related data before deleting user
-        accountEmailJobs.deleteByUserId(targetUserId);
-        refreshTokenService.deleteByUser(targetUser);
-        submissionRepository.deleteByUserId(targetUserId);
-        messages.deleteBySessionUserId(targetUserId);
-        feedbacks.deleteBySessionUserId(targetUserId);
-        interviews.deleteByUserId(targetUserId);
-        evaluations.deleteByUserId(targetUserId);
-
-        userRepository.delete(targetUser);
-
-        log.info("Admin {} deleted user {} (id={})",
-                currentEmail, targetUser.getEmail(), targetUserId);
+        users.save(target);
+        audit.record(enabled ? "USER_REACTIVATED" : "USER_SUSPENDED", "USER", id, before, snapshot(target));
+        return response(target);
     }
-
-    // ── Mapper ──
-
-    private AdminUserResponse toAdminUserResponse(User user) {
-        return AdminUserResponse.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .email(user.getEmail())
-                .avatarUrl(user.getAvatarUrl())
-                .role(user.getRole().name())
-                .authProvider(user.getAuthProvider().name())
-                .createdAt(user.getCreatedAt())
-                .updatedAt(user.getUpdatedAt())
-                .build();
+    private void revoke(User user) {
+        user.setSessionVersion((user.getSessionVersion() == null ? 0 : user.getSessionVersion()) + 1);
+        refreshTokens.deleteByUser(user);
+    }
+    private Map<String, Object> snapshot(User user) {
+        var result = new LinkedHashMap<String, Object>();
+        result.put("role", user.getRole().name()); result.put("enabled", user.isEnabled()); result.put("reason", user.getDisabledReason());
+        return result;
+    }
+    private AdminUserResponse response(User user) {
+        return AdminUserResponse.builder().id(user.getId()).username(user.getUsername()).email(user.getEmail()).avatarUrl(user.getAvatarUrl())
+                .role(user.getRole().name()).authProvider(user.getAuthProvider().name()).enabled(user.isEnabled()).emailVerified(user.isEmailVerified())
+                .registrationPending(user.isRegistrationPending()).disabledAt(user.getDisabledAt()).disabledReason(user.getDisabledReason())
+                .lastLoginAt(user.getLastLoginAt()).createdAt(user.getCreatedAt()).updatedAt(user.getUpdatedAt()).build();
     }
 }

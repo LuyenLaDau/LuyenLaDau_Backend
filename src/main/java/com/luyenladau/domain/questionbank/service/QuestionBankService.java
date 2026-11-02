@@ -27,12 +27,21 @@ public class QuestionBankService {
     public static final int MAX_PAGE_SIZE = 100;
 
     private final QuestionBankRepository questionBankRepository;
+    private final com.luyenladau.domain.admin.service.AdminAuditService audit;
 
     /**
      * Get paginated list of questions with optional filters.
      */
     public Page<QuestionBankResponse> getQuestions(String category, String level, String domain,
                                                     String keyword, int page, int size) {
+        return list(category, level, domain, keyword, page, size, false);
+    }
+
+    public Page<QuestionBankResponse> getAdminQuestions(String category, String level, String domain, String keyword, int page, int size) {
+        return list(category, level, domain, keyword, page, size, true);
+    }
+
+    private Page<QuestionBankResponse> list(String category, String level, String domain, String keyword, int page, int size, boolean admin) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
@@ -42,9 +51,8 @@ public class QuestionBankService {
         String keywordParam = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "created_at", "id"));
-        Page<QuestionBank> entities = questionBankRepository.findWithFilters(
-                categoryParam, levelParam, domainParam, keywordParam, pageable
-        );
+        Page<QuestionBank> entities = admin ? questionBankRepository.findWithFilters(categoryParam, levelParam, domainParam, keywordParam, pageable)
+                : questionBankRepository.findPublishedWithFilters(categoryParam, levelParam, domainParam, keywordParam, pageable);
         return entities.map(this::toResponse);
     }
 
@@ -53,8 +61,13 @@ public class QuestionBankService {
      */
     public QuestionBankResponse getQuestionById(UUID id) {
         QuestionBank entity = questionBankRepository.findById(id)
+                .filter(question -> question.getStatus() == com.luyenladau.common.enums.ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new AppException(ErrorCode.QUESTION_NOT_FOUND));
         return toResponse(entity);
+    }
+
+    public QuestionBankResponse getAdminQuestionById(UUID id) {
+        return toResponse(questionBankRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.QUESTION_NOT_FOUND)));
     }
 
     /**
@@ -62,7 +75,10 @@ public class QuestionBankService {
      */
     @Transactional
     public QuestionBankResponse createQuestion(CreateQuestionBankRequest request) {
+        checkDuplicate(request.getQuestion(), null);
         QuestionBank entity = QuestionBank.builder()
+                .fingerprint(fingerprint(request.getQuestion()))
+                .status(request.getStatus() == null ? com.luyenladau.common.enums.ContentStatus.DRAFT : com.luyenladau.common.enums.ContentStatus.valueOf(request.getStatus()))
                 .category(request.getCategory())
                 .domain(request.getDomain())
                 .level(request.getLevel())
@@ -73,6 +89,8 @@ public class QuestionBankService {
                 .build();
 
         QuestionBank saved = questionBankRepository.save(entity);
+        questionBankRepository.flush();
+        audit.record("QUESTION_CREATED", "QUESTION", saved.getId(), java.util.Map.of(), snapshot(saved));
         log.info("Created question bank entry: {}", saved.getId());
         return toResponse(saved);
     }
@@ -85,8 +103,15 @@ public class QuestionBankService {
         if (requests == null || requests.isEmpty() || requests.size() > 100 || requests.stream().anyMatch(java.util.Objects::isNull)) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
+        var seen = new java.util.HashSet<String>();
+        for (var request : requests) {
+            checkDuplicate(request.getQuestion(), null);
+            if (!seen.add(fingerprint(request.getQuestion()))) throw new AppException(ErrorCode.CONTENT_DUPLICATE);
+        }
         java.util.List<QuestionBank> entities = requests.stream()
                 .map(req -> QuestionBank.builder()
+                        .fingerprint(fingerprint(req.getQuestion()))
+                        .status(req.getStatus() == null ? com.luyenladau.common.enums.ContentStatus.DRAFT : com.luyenladau.common.enums.ContentStatus.valueOf(req.getStatus()))
                         .category(req.getCategory())
                         .domain(req.getDomain())
                         .level(req.getLevel())
@@ -98,6 +123,8 @@ public class QuestionBankService {
                 .collect(java.util.stream.Collectors.toList());
 
         java.util.List<QuestionBank> saved = questionBankRepository.saveAll(entities);
+        questionBankRepository.flush();
+        saved.forEach(question -> audit.record("QUESTION_IMPORTED", "QUESTION", question.getId(), java.util.Map.of(), snapshot(question)));
         log.info("Batch created {} question bank entries", saved.size());
         return saved.stream().map(this::toResponse).collect(java.util.stream.Collectors.toList());
     }
@@ -110,6 +137,10 @@ public class QuestionBankService {
         QuestionBank entity = questionBankRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.QUESTION_NOT_FOUND));
 
+        if (request.getVersion() != null && !java.util.Objects.equals(entity.getVersion(), request.getVersion())) throw new AppException(ErrorCode.STALE_CONTENT);
+        var before = snapshot(entity);
+        if (request.getQuestion() != null) { checkDuplicate(request.getQuestion(), id); entity.setFingerprint(fingerprint(request.getQuestion())); }
+
         if (request.getCategory() != null) entity.setCategory(request.getCategory());
         if (request.getDomain() != null) entity.setDomain(request.getDomain());
         if (request.getLevel() != null) entity.setLevel(request.getLevel());
@@ -119,6 +150,8 @@ public class QuestionBankService {
         if (request.getSkills() != null) entity.setSkills(request.getSkills());
 
         QuestionBank saved = questionBankRepository.save(entity);
+        questionBankRepository.flush();
+        audit.record("QUESTION_UPDATED", "QUESTION", id, before, snapshot(saved));
         log.info("Updated question bank entry: {}", saved.getId());
         return toResponse(saved);
     }
@@ -128,17 +161,50 @@ public class QuestionBankService {
      */
     @Transactional
     public void deleteQuestion(UUID id) {
-        if (!questionBankRepository.existsById(id)) {
-            throw new AppException(ErrorCode.QUESTION_NOT_FOUND);
-        }
-        questionBankRepository.deleteById(id);
-        log.info("Deleted question bank entry: {}", id);
+        var question = questionBankRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.QUESTION_NOT_FOUND));
+        var before = snapshot(question); question.setStatus(com.luyenladau.common.enums.ContentStatus.ARCHIVED);
+        questionBankRepository.save(question);
+        audit.record("QUESTION_ARCHIVED", "QUESTION", id, before, snapshot(question));
+    }
+
+    @Transactional
+    public QuestionBankResponse setStatus(UUID id, com.luyenladau.common.enums.ContentStatus status, Long version) {
+        var question = questionBankRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.QUESTION_NOT_FOUND));
+        if (!java.util.Objects.equals(question.getVersion(), version)) throw new AppException(ErrorCode.STALE_CONTENT);
+        var before = snapshot(question); question.setStatus(status); questionBankRepository.save(question); questionBankRepository.flush();
+        audit.record("QUESTION_STATUS_CHANGED", "QUESTION", id, before, snapshot(question));
+        return toResponse(question);
+    }
+
+    private String fingerprint(String text) {
+        if (text == null || text.isBlank()) throw new AppException(ErrorCode.INVALID_REQUEST);
+        try {
+            byte[] normalized = text.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(normalized));
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+    private void checkDuplicate(String text, UUID except) {
+        String hash = fingerprint(text);
+        boolean exists = except == null ? questionBankRepository.existsByFingerprint(hash) || questionBankRepository.existsByQuestionIgnoreCase(text.trim())
+                : questionBankRepository.existsByFingerprintAndIdNot(hash, except) || questionBankRepository.existsByQuestionIgnoreCaseAndIdNot(text.trim(), except);
+        if (exists) throw new AppException(ErrorCode.CONTENT_DUPLICATE);
+    }
+    private java.util.Map<String, Object> snapshot(QuestionBank question) {
+        var result = new java.util.LinkedHashMap<String, Object>();
+        result.put("question", question.getQuestion()); result.put("answer", question.getAnswer()); result.put("category", question.getCategory());
+        result.put("level", question.getLevel()); result.put("domain", question.getDomain()); result.put("skills", question.getSkills());
+        result.put("targetRoles", question.getTargetRoles()); result.put("status", question.getStatus()); result.put("version", question.getVersion());
+        return result;
     }
 
     /**
      * Get distinct filter options for the frontend dropdowns.
      */
     public QuestionBankFiltersResponse getFilters() {
+        return QuestionBankFiltersResponse.builder().categories(questionBankRepository.findPublishedDistinctCategories())
+                .levels(questionBankRepository.findPublishedDistinctLevels()).domains(questionBankRepository.findPublishedDistinctDomains()).build();
+    }
+    public QuestionBankFiltersResponse getAdminFilters() {
         return QuestionBankFiltersResponse.builder()
                 .categories(questionBankRepository.findDistinctCategories())
                 .levels(questionBankRepository.findDistinctLevels())
@@ -151,6 +217,7 @@ public class QuestionBankService {
     private QuestionBankResponse toResponse(QuestionBank entity) {
         return QuestionBankResponse.builder()
                 .id(entity.getId())
+                .status(entity.getStatus().name()).version(entity.getVersion())
                 .category(entity.getCategory())
                 .domain(entity.getDomain())
                 .targetRoles(entity.getTargetRoles())

@@ -22,6 +22,8 @@ import java.util.Map;
 public class AdminProblemResponse {
 
     private Long id;
+    private String status;
+    private Long version;
     private String code;
     private String title;
     private String difficulty;

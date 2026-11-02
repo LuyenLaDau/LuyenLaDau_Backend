@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.*;
 
 public interface AccountEmailJobRepository extends JpaRepository<AccountEmailJob, Long> {
+    long countByFailed(boolean failed);
     Optional<AccountEmailJob> findByUserIdAndPurpose(Long userId, AccountEmailJob.Purpose purpose);
     @Query("select j.id from AccountEmailJob j where j.failed = false and j.nextAttemptAt <= :now and (j.dispatchedUntil is null or j.dispatchedUntil <= :now) order by j.nextAttemptAt, j.id")
     List<Long> readyIds(@Param("now") Instant now, Pageable pageable);

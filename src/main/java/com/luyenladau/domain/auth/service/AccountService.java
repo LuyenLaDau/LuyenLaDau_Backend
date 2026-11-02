@@ -66,6 +66,7 @@ public class AccountService {
     }
 
     private void enqueue(User user, Purpose purpose) {
+        if (!user.isEnabled()) return;
         if (purpose == Purpose.RESET_PASSWORD && user.getPasswordResetBlockedUntil() != null
                 && user.getPasswordResetBlockedUntil().isAfter(Instant.now())) return;
         if (purpose == Purpose.VERIFY_EMAIL && user.getEmailVerificationBlockedUntil() != null
@@ -84,6 +85,7 @@ public class AccountService {
         }
         var job = jobs.findByUserIdAndPurpose(user.getId(), purpose).orElseGet(AccountEmailJob::new);
         job.setUser(user); job.setPurpose(purpose); job.setAttempts(0); job.setFailed(false);
+        job.setLastFailure(null);
         job.setNextAttemptAt(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         job.setRevision(java.util.UUID.randomUUID().toString()); job.setDispatchedUntil(null);
         users.save(user); jobs.save(job);
@@ -94,6 +96,7 @@ public class AccountService {
         var matches = users.findIdsByEmailIgnoreCase(AuthService.normalizeEmail(request.email()));
         if (matches.size() != 1) throw new InvalidPasswordResetOtpException();
         User user = auth.locked(matches.getFirst());
+        if (!user.isEnabled()) throw new InvalidPasswordResetOtpException();
         Instant now = Instant.now();
         if ((user.getPasswordResetBlockedUntil() != null && user.getPasswordResetBlockedUntil().isAfter(now))
                 || user.getPasswordResetExpiresAt() == null || !user.getPasswordResetExpiresAt().isAfter(now)

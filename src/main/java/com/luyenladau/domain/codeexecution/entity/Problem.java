@@ -27,6 +27,10 @@ public class Problem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Enumerated(EnumType.STRING) @Builder.Default
+    @Column(nullable = false, columnDefinition = "varchar(20) default 'PUBLISHED'")
+    private com.luyenladau.common.enums.ContentStatus status = com.luyenladau.common.enums.ContentStatus.PUBLISHED;
+    @Version @Builder.Default @Column(nullable = false, columnDefinition = "bigint default 0") private Long version = 0L;
 
     /** Display code like "#001" */
     @Column(nullable = false, unique = true, length = 10)

@@ -46,7 +46,7 @@ public class ProblemService {
         String categoryParam = (category != null && !category.isBlank()) ? category : null;
         String searchParam = (search != null && !search.isBlank()) ? search : null;
 
-        return problemRepository.findWithFilters(difficultyParam, categoryParam, searchParam, pageable)
+        return problemRepository.findPublishedWithFilters(difficultyParam, categoryParam, searchParam, pageable)
                 .map(this::toListResponse);
     }
 
@@ -57,6 +57,7 @@ public class ProblemService {
     public ProblemResponse getProblemDetail(Long problemId) {
         Problem problem = problemRepository.findById(problemId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+        if (problem.getStatus() == com.luyenladau.common.enums.ContentStatus.DRAFT) throw new AppException(ErrorCode.PROBLEM_NOT_FOUND);
 
         List<TestCase> visibleTestCases = testCaseRepository
                 .findByProblemIdAndIsHiddenFalseOrderByOrderIndexAsc(problemId);
@@ -70,6 +71,7 @@ public class ProblemService {
     @Transactional(readOnly = true)
     public Problem getProblemEntity(Long problemId) {
         return problemRepository.findById(problemId)
+                .filter(problem -> problem.getStatus() == com.luyenladau.common.enums.ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
     }
 
@@ -78,6 +80,7 @@ public class ProblemService {
     private ProblemResponse toListResponse(Problem p) {
         return ProblemResponse.builder()
                 .id(p.getId())
+                .status(p.getStatus().name())
                 .code(p.getCode())
                 .title(p.getTitle())
                 .difficulty(p.getDifficulty().name())
@@ -91,6 +94,7 @@ public class ProblemService {
     private ProblemResponse toDetailResponse(Problem p, List<TestCase> visibleTestCases) {
         return ProblemResponse.builder()
                 .id(p.getId())
+                .status(p.getStatus().name())
                 .code(p.getCode())
                 .title(p.getTitle())
                 .difficulty(p.getDifficulty().name())

@@ -1,0 +1,58 @@
+server:
+  shutdown: graceful
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '172\.30\.20\.2'
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/production
+    baseline-on-migrate: false
+    validate-migration-naming: true
+    url: ${SPRING_DATASOURCE_URL}
+    user: ${FLYWAY_USER}
+    password: ${FLYWAY_PASSWORD}
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      connection-timeout: 3000
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  mail:
+    test-connection: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+      roles: ADMIN
+      group:
+        readiness:
+          include: readinessState,db,redis
+  health:
+    mail:
+      enabled: false
+app:
+  seed-content: false
+  frontend-url: ${APP_FRONTEND_URL}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
+logging:
+  level:
+    org.hibernate.SQL: WARN
+    org.springframework.security: WARN

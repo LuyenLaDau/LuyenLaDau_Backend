@@ -16,6 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CreateQuestionBankRequest {
+    @jakarta.validation.constraints.Pattern(regexp = "^(DRAFT|PUBLISHED)$") private String status;
 
     @NotBlank(message = "Category is required")
     @Size(max = 100)
@@ -29,9 +30,11 @@ public class CreateQuestionBankRequest {
     private String level;
 
     @NotBlank(message = "Question is required")
+    @Size(max = 12000)
     private String question;
 
     @NotBlank(message = "Answer is required")
+    @Size(max = 50000)
     private String answer;
 
     @JsonAlias({"target_roles"})

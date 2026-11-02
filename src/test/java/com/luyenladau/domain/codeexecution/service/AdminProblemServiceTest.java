@@ -16,7 +16,7 @@ class AdminProblemServiceTest {
     private final ProblemRepository problems = mock(ProblemRepository.class);
     private final SubmissionRepository submissions = mock(SubmissionRepository.class);
     private final AdminProblemService service = new AdminProblemService(problems, submissions,
-            new ObjectMapper(), new ExecutionLimits("judge0", 60, 60));
+            new ObjectMapper(), new ExecutionLimits("judge0", 60, 60), mock(com.luyenladau.domain.admin.service.AdminAuditService.class));
 
     private Problem existing() {
         var problem = Problem.builder().id(1L).code("#001").title("Title").difficulty(Difficulty.EASY)
@@ -64,19 +64,19 @@ class AdminProblemServiceTest {
 
     @Test void rejectsLimitsAboveConfiguredEngineMaximumInsteadOfSilentlyClamping() {
         var limitedService = new AdminProblemService(problems, submissions, new ObjectMapper(),
-                new ExecutionLimits("docker", 60, 15));
+                new ExecutionLimits("docker", 60, 15), mock(com.luyenladau.domain.admin.service.AdminAuditService.class));
         assertThatThrownBy(() -> limitedService.createProblem(CreateProblemRequest.builder().timeLimitSeconds(16).build()))
                 .isInstanceOfSatisfying(AppException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_TIME_LIMIT));
         verifyNoInteractions(problems);
     }
 
-    @Test void deleteRemovesRelatedSubmissionsBeforeTheProblem() {
+    @Test void archiveRetainsTheProblemAndRelatedSubmissions() {
         var problem = existing();
         service.deleteProblem(1L);
-        var order = inOrder(submissions, problems);
-        order.verify(problems).findById(1L);
-        order.verify(submissions).deleteByProblemId(1L);
-        order.verify(problems).delete(problem);
+        assertThat(problem.getStatus()).isEqualTo(com.luyenladau.common.enums.ContentStatus.ARCHIVED);
+        verify(problems).save(problem);
+        verify(problems, never()).delete(any());
+        verifyNoInteractions(submissions);
     }
 }

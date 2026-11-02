@@ -16,6 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UpdateQuestionBankRequest {
+    @jakarta.validation.constraints.PositiveOrZero private Long version;
     @Pattern(regexp = "(?s).*\\S.*", message = "Category must not be blank")
     @Size(max = 100)
     private String category;
@@ -25,8 +26,10 @@ public class UpdateQuestionBankRequest {
     @Size(max = 30)
     private String level;
     @Pattern(regexp = "(?s).*\\S.*", message = "Question must not be blank")
+    @Size(max = 12000)
     private String question;
     @Pattern(regexp = "(?s).*\\S.*", message = "Answer must not be blank")
+    @Size(max = 50000)
     private String answer;
 
     @JsonAlias({"target_roles"})

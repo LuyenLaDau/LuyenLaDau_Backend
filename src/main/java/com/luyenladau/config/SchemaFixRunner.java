@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+@org.springframework.context.annotation.Profile("!prod & !production")
 public class SchemaFixRunner implements ApplicationRunner {
 
     private final JdbcTemplate jdbcTemplate;

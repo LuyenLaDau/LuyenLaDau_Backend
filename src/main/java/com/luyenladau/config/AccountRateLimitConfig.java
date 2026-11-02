@@ -25,10 +25,10 @@ public class AccountRateLimitConfig implements WebMvcConfigurer {
     @Override public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new HandlerInterceptor() {
             @Override public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-                if (!Set.of("POST", "DELETE").contains(request.getMethod())) return true;
+                if (!Set.of("POST", "DELETE", "PUT").contains(request.getMethod())) return true;
                 String path = request.getRequestURI().substring(request.getContextPath().length());
                 boolean mail = path.endsWith("forgot-password") || path.endsWith("/verification-code") || path.endsWith("/verification") || path.endsWith("/setup");
-                if (!mail && !Set.of("/auth/login", "/auth/register", "/auth/google", "/auth/reset-password", "/auth/verify-email",
+                if (!path.startsWith("/admin/users/") && !path.startsWith("/admin/mail-jobs/") && !mail && !Set.of("/auth/login", "/auth/register", "/auth/google", "/auth/reset-password", "/auth/verify-email",
                         "/account/password", "/account/google", "/account/logout-all").contains(path)) return true;
                 try {
                     // Servlet remoteAddr only: never trust arbitrary X-Forwarded-For headers.
@@ -43,6 +43,6 @@ public class AccountRateLimitConfig implements WebMvcConfigurer {
                 }
                 return true;
             }
-        }).addPathPatterns("/auth/**", "/account/**");
+        }).addPathPatterns("/auth/**", "/account/**", "/admin/users/**", "/admin/mail-jobs/**");
     }
 }

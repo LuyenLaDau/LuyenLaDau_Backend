@@ -18,6 +18,10 @@ import java.util.Objects;
 @ControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<ApiResponse<?>> staleContent(Exception error) {
+        return ResponseEntity.status(409).body(ApiResponse.builder().code(ErrorCode.STALE_CONTENT.getCode()).message(ErrorCode.STALE_CONTENT.getMessage()).build());
+    }
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     ResponseEntity<ApiResponse<?>> conflictingData(org.springframework.dao.DataIntegrityViolationException error) {
         return ResponseEntity.status(409).body(ApiResponse.builder().code(1002)
