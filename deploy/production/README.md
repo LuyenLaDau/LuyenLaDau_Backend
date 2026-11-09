@@ -13,7 +13,7 @@ workspace/
   LuyenLaDau_AI/
 ```
 
-Trỏ DNS của tên miền về server, mở cổng 80/443. PostgreSQL, Redis, Kafka, backend và AI không có port public trong Compose này. Kiểm tra hai subnet `172.30.10.0/24`, `172.30.20.0/24` không trùng mạng hiện hữu. Nếu đổi subnet/IP proxy, đổi cả cấu hình trusted proxy trong Nginx và `application-prod.yml`.
+Trỏ DNS của tên miền về server, mở cổng 80/443. PostgreSQL, Redis, RabbitMQ, backend và AI không có port public trong Compose này. Kiểm tra hai subnet `172.30.10.0/24`, `172.30.20.0/24` không trùng mạng hiện hữu. Nếu đổi subnet/IP proxy, đổi cả cấu hình trusted proxy trong Nginx và `application-prod.yml`.
 
 Từ thư mục chứa README này:
 
@@ -32,6 +32,8 @@ Script tạo `.env.production` thật từ template và secrets ngẫu nhiên; k
 - JUDGE0_API_URL: địa chỉ riêng truy cập được từ container backend. JUDGE0_AUTH_TOKEN phải trùng máy Judge0. Không dùng `localhost` để chỉ máy khác/container khác.
 
 Không đưa `.env.production`, `secrets/`, database dump hay app password lên Git. Đổi mọi credential từng được chia sẻ công khai. Không chạy script tạo secrets lại để thay mật khẩu database đã có volume; việc đó cần quy trình đổi mật khẩu riêng.
+
+Khi nâng cấp từ bản Kafka: dừng backend cũ, bổ sung `RABBITMQ_USERNAME=luyenladau`, `RABBITMQ_PASSWORD` ngẫu nhiên mới, `RABBITMQ_VHOST=/`, `RABBITMQ_MAIL_QUEUE=luyenladau.account-mail.v1` vào `.env.production` hiện có, rồi chạy Compose với `up -d --build --remove-orphans`. Giữ các volume và secrets khác. Outbox trong database tự phát lại job chưa hoàn tất khi lease hết hạn; không cần di chuyển message broker hoặc thay schema. Chi tiết: [chuyển broker](../../docs/ACCOUNT_SECURITY.md#chuyển-từ-kafka-sang-rabbitmq).
 
 ## 2. Máy Judge0
 
@@ -78,6 +80,6 @@ Ghi lại Git SHA/image đã chạy trước khi nâng cấp. Database migration
 4. Xem `/admin`: số liệu thật, nhật ký trước/sau và lỗi mail. Retry mail vẫn giữ cooldown/giới hạn OTP; không log mã OTP/password/token.
 5. Tải CV, một phiên chat, một phiên voice có transcript/SSE và proctor WebSocket; thử model thật, RAG và chấm điểm. Trang trạng thái chỉ kiểm tra kết nối, không chứng minh inference thành công. Thử trên HTTPS với loa/tai nghe và trình duyệt được hỗ trợ.
 6. Live coding: chạy và nộp bài mẫu qua Judge0; thử timeout, sai token, chặn network và lỗi worker. Kiểm tra từ ngoài server chỉ truy cập được 80/443.
-7. `/api/actuator/health/liveness`, `/api/actuator/health/readiness` qua proxy: readiness kiểm tra DB/Redis; Kafka/SMTP/AI/Judge0 cần theo dõi thêm bằng hàng đợi, trang Admin và smoke test. Thiết lập cảnh báo dung lượng DB, mail thất bại, lỗi ứng dụng và backup.
+7. `/api/actuator/health/liveness`, `/api/actuator/health/readiness` qua proxy: readiness kiểm tra DB/Redis; RabbitMQ/SMTP/AI/Judge0 cần theo dõi thêm bằng hàng đợi, trang Admin và smoke test. Thiết lập cảnh báo dung lượng DB, mail thất bại, lỗi ứng dụng và backup.
 
 Chạy CI ở cả ba repo trước release. Unit test không thay thế việc thử model thật, mail thật, Judge0 sandbox và restore dữ liệu thực tế. Cấu hình hiện tại không tự tạo monitoring/offsite backup/HA trên hạ tầng chưa được cung cấp.

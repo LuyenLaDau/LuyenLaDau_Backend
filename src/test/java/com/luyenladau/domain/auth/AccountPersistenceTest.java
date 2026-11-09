@@ -10,6 +10,12 @@ import com.luyenladau.domain.auth.entity.AccountEmailJob.Purpose;
 import com.luyenladau.domain.auth.repository.*;
 import com.luyenladau.domain.auth.service.*;
 import org.junit.jupiter.api.*;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.ReturnedMessage;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -43,7 +49,7 @@ class AccountPersistenceTest {
     @Autowired AccountService accounts;
     @Autowired AccountEmailDelivery delivery;
     @Autowired AccountEmailPublisher publisher;
-    @MockBean org.springframework.kafka.core.KafkaTemplate<String, String> kafka;
+    @MockBean RabbitTemplate rabbit;
     @Autowired JwtService jwt;
     @Autowired PasswordEncoder encoder;
     @org.springframework.boot.test.mock.mockito.SpyBean PasswordResetOtp resetOtp;
@@ -56,7 +62,11 @@ class AccountPersistenceTest {
         user = users.save(User.builder().email("owner@example.test").username("owner").password(encoder.encode("Password123!"))
                 .role(Role.USER).authProvider(AuthProvider.LOCAL).build());
         when(mail.ready()).thenReturn(true);
-        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        doAnswer(call -> {
+            CorrelationData correlation = call.getArgument(3);
+            correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbit).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
         doAnswer(call -> { deliveredToken = call.getArgument(2); return null; }).when(mail).send(anyString(), any(), anyString());
     }
     private LoginRequest login(String password) { return LoginRequest.builder().email(" OWNER@example.test ").password(password).build(); }
@@ -231,25 +241,51 @@ class AccountPersistenceTest {
     }
     @Test void brokerFailureRollsBackPublishAndLeavesOutboxPendingWithoutSendingMail() {
         accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
-        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker fixture")));
+        doThrow(new IllegalStateException("broker fixture")).when(rabbit).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
         assertThrows(IllegalStateException.class, () -> publisher.publish(job.getId()));
         var saved = jobs.findById(job.getId()).orElseThrow();
         assertNull(saved.getDispatchedUntil()); assertEquals(0, saved.getAttempts());
         assertEquals(job.getRevision(), saved.getRevision()); verify(mail, never()).send(anyString(), any(), anyString());
         assertTrue(jobs.readyIds(Instant.now(), org.springframework.data.domain.PageRequest.of(0, 10)).contains(job.getId()));
     }
-    @Test void publishWaitsForBrokerAndUsesLeaseWithoutPuttingTokensOrEmailsInKafka() {
+    @Test void publishWaitsForBrokerAndUsesLeaseWithoutPuttingTokensOrEmailsInRabbitMq() {
         accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
         publisher.publish(job.getId()); publisher.publish(job.getId());
-        verify(kafka, times(1)).send(anyString(), eq(user.getId().toString()), eq(job.getId() + ":" + job.getRevision()));
+        var captured = org.mockito.ArgumentCaptor.forClass(Message.class);
+        verify(rabbit, times(1)).send(eq(""), eq("luyenladau.account-mail.v1"), captured.capture(), any(CorrelationData.class));
+        assertEquals(job.getId() + ":" + job.getRevision(), new String(captured.getValue().getBody(), StandardCharsets.UTF_8));
+        assertEquals(MessageDeliveryMode.PERSISTENT, captured.getValue().getMessageProperties().getDeliveryMode());
         assertTrue(jobs.findById(job.getId()).orElseThrow().getDispatchedUntil().isAfter(Instant.now()));
         assertTrue(jobs.readyIds(Instant.now(), org.springframework.data.domain.PageRequest.of(0, 10)).isEmpty());
+        verify(mail, never()).send(anyString(), any(), anyString());
+    }
+    @Test void brokerNackLeavesOutboxPending() {
+        doAnswer(call -> {
+            CorrelationData correlation = call.getArgument(3);
+            correlation.getFuture().complete(new CorrelationData.Confirm(false, "fixture nack"));
+            return null;
+        }).when(rabbit).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+        accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
+        assertThrows(IllegalStateException.class, () -> publisher.publish(job.getId()));
+        assertNull(jobs.findById(job.getId()).orElseThrow().getDispatchedUntil());
+        verify(mail, never()).send(anyString(), any(), anyString());
+    }
+    @Test void returnedMessageEvenWithBrokerAckLeavesOutboxPending() {
+        doAnswer(call -> {
+            CorrelationData correlation = call.getArgument(3);
+            correlation.setReturned(new ReturnedMessage(call.getArgument(2), 312, "NO_ROUTE", "", "missing"));
+            correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbit).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+        accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
+        assertThrows(IllegalStateException.class, () -> publisher.publish(job.getId()));
+        assertNull(jobs.findById(job.getId()).orElseThrow().getDispatchedUntil());
         verify(mail, never()).send(anyString(), any(), anyString());
     }
     @Test void expiredLeaseRepublishesAndDuplicateMessagesDoNotSendAgain() {
         accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst(); publisher.publish(job.getId());
         job = jobs.findById(job.getId()).orElseThrow(); job.setDispatchedUntil(Instant.now().minusSeconds(1)); jobs.save(job);
-        publisher.publish(job.getId()); verify(kafka, times(2)).send(anyString(), anyString(), anyString());
+        publisher.publish(job.getId()); verify(rabbit, times(2)).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
         delivery.deliver(job.getId(), job.getRevision()); delivery.deliver(job.getId(), job.getRevision());
         verify(mail, times(1)).send(anyString(), any(), anyString()); assertEquals(0, jobs.count());
     }
@@ -269,9 +305,9 @@ class AccountPersistenceTest {
             var two = pool.submit(() -> { start.await(); publisher.publish(id); return 1; }); start.countDown();
             one.get(10, TimeUnit.SECONDS); two.get(10, TimeUnit.SECONDS);
         } finally { pool.shutdownNow(); }
-        verify(kafka, times(1)).send(anyString(), anyString(), anyString());
+        verify(rabbit, times(1)).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
     }
-    @Test void jobsCreatedBeforeKafkaMigrationReceiveARevisionBeforePublishing() {
+    @Test void legacyJobsReceiveARevisionBeforePublishing() {
         accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst(); job.setRevision(null); jobs.save(job);
         publisher.publish(job.getId()); var saved = jobs.findById(job.getId()).orElseThrow();
         assertNotNull(saved.getRevision()); delivery.deliver(saved.getId(), saved.getRevision()); assertEquals(0, jobs.count());

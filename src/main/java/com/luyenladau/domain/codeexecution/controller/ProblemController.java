@@ -6,6 +6,8 @@ import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.ProblemResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.SubmissionResponse;
 import com.luyenladau.domain.auth.repository.UserRepository;
+import com.luyenladau.common.exception.AppException;
+import com.luyenladau.common.exception.ErrorCode;
 import com.luyenladau.domain.codeexecution.service.JudgeService;
 import com.luyenladau.domain.codeexecution.service.ProblemService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,6 +44,7 @@ public class ProblemController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
+        if (page < 0 || size < 1) throw new AppException(ErrorCode.INVALID_REQUEST);
         Pageable pageable = PageRequest.of(page, Math.min(size, 50), Sort.by("id").ascending());
         Page<ProblemResponse> problems = problemService.listProblems(difficulty, category, search, pageable);
 
@@ -127,15 +130,6 @@ public class ProblemController {
             Authentication authentication) {
 
         Long userId = extractUserId(authentication);
-        if (userId == null) {
-            return ResponseEntity.ok(
-                    ApiResponse.<List<SubmissionResponse>>builder()
-                            .message("No submissions")
-                            .result(List.of())
-                            .build()
-            );
-        }
-
         List<SubmissionResponse> submissions = judgeService.getSubmissionHistory(id, userId);
 
         return ResponseEntity.ok(
@@ -153,18 +147,15 @@ public class ProblemController {
      * authentication.getName() returns email (JWT subject), so we look up the User entity.
      */
     private Long extractUserId(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) return null;
+        if (authentication == null || !authentication.isAuthenticated()) throw new AppException(ErrorCode.UNAUTHORIZED);
         String email = authentication.getName();
         return userRepository.findByEmail(email)
                 .map(user -> user.getId())
-                .orElse(null);
+                .orElseThrow(() -> new AppException(ErrorCode.UNAUTHORIZED));
     }
 
     private String getClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
+        // Trusted proxy handling belongs to the servlet container configuration.
         return request.getRemoteAddr();
     }
 }

@@ -133,7 +133,7 @@ public class DockerExecutionEngine implements ExecutionEngine {
                     .systemError(true)
                     .exitCode(-1)
                     .executionTimeMs(executionTimeMs)
-                    .errorMessage("Execution engine error: " + e.getMessage())
+                    .errorMessage("Execution service unavailable. Please try again.")
                     .build();
         } finally {
             // Always cleanup: remove the container

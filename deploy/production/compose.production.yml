@@ -39,7 +39,11 @@ services:
       FLYWAY_PASSWORD: ${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD}
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-luyenladau}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_MAIL_QUEUE: ${RABBITMQ_MAIL_QUEUE:-luyenladau.account-mail.v1}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       AI_SERVICE_BASE_URL: http://ai:8000
       AI_SERVICE_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
@@ -60,7 +64,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
     networks: [api, data]
   ai:
     build: ../../../LuyenLaDau_AI
@@ -112,32 +116,21 @@ services:
       timeout: 3s
       retries: 10
     networks: [data]
-  kafka:
-    image: apache/kafka:3.9.1
+  rabbitmq:
+    image: rabbitmq:4.2-alpine
+    hostname: lld-rabbitmq
     restart: unless-stopped
     environment:
-      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_LOG_DIRS: /var/lib/kafka/data
-      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
-    volumes: [kafka-data:/var/lib/kafka/data]
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-luyenladau}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
       retries: 10
-      start_period: 30s
+      start_period: 20s
     networks: [data]
 networks:
   edge:
@@ -150,7 +143,7 @@ networks:
 volumes:
   postgres-data: {}
   redis-data: {}
-  kafka-data: {}
+  rabbitmq-data: {}
   ai-cache: {}
   caddy-data: {}
   caddy-config: {}

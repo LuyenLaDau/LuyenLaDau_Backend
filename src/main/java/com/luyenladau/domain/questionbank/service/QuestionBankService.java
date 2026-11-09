@@ -214,7 +214,7 @@ public class QuestionBankService {
 
     // ── Mapper ──────────────────────────────────────────────────
 
-    private QuestionBankResponse toResponse(QuestionBank entity) {
+    public QuestionBankResponse toResponse(QuestionBank entity) {
         return QuestionBankResponse.builder()
                 .id(entity.getId())
                 .status(entity.getStatus().name()).version(entity.getVersion())
