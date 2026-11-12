@@ -49,8 +49,9 @@ public class JudgeService {
      */
     @Transactional
     public SubmissionResponse runCode(RunCodeRequest request, Long userId, String clientIp) {
-        SupportedLanguage language = resolveLanguage(request.getLanguage());
+        if (userId == null) throw new AppException(ErrorCode.UNAUTHORIZED);
         Problem problem = problemService.getProblemEntity(request.getProblemId());
+        SupportedLanguage language = resolveLanguage(request.getLanguage(), problem);
 
         // Create submission record (type: RUN, no verdict)
         Submission submission = Submission.builder()
@@ -87,7 +88,7 @@ public class JudgeService {
         } catch (Exception e) {
             log.error("Run failed for submission {}: {}", submission.getId(), e.getMessage());
             submission.setStatus(SubmissionStatus.ERROR);
-            submission.setErrorMessage("Execution error: " + e.getMessage());
+            submission.setErrorMessage("Execution service unavailable. Please try again.");
         }
 
         submissionRepository.save(submission);
@@ -99,8 +100,9 @@ public class JudgeService {
      */
     @Transactional
     public SubmissionResponse submitCode(SubmitCodeRequest request, Long userId, String clientIp) {
-        final SupportedLanguage language = resolveLanguage(request.getLanguage());
+        if (userId == null) throw new AppException(ErrorCode.UNAUTHORIZED);
         Problem problem = problemService.getProblemEntity(request.getProblemId());
+        final SupportedLanguage language = resolveLanguage(request.getLanguage(), problem);
 
         // Get ALL test cases (visible + hidden) for judging
         List<TestCase> testCases = testCaseRepository
@@ -157,7 +159,7 @@ public class JudgeService {
                     // Distinguish compile error vs runtime error using language type:
                     // For compiled languages (Java, C++, Go) a non-zero exit with no stdout
                     // and compilation-related keywords in stderr indicates compile error.
-                    if (isLikelyCompileError(language, execResult)) {
+                    if (!execResult.isRuntimeError() && isLikelyCompileError(language, execResult)) {
                         testVerdict = Verdict.COMPILE_ERROR;
                     } else {
                         testVerdict = Verdict.RUNTIME_ERROR;
@@ -179,6 +181,7 @@ public class JudgeService {
                         .testCaseId(tc.getId())
                         .orderIndex(tc.getOrderIndex())
                         .passed(testPassed)
+                        .verdict(testVerdict.name())
                         .input(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getInput())
                         .expectedOutput(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getExpectedOutput())
                         .actualOutput(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : (execResult.getStdout() != null ? execResult.getStdout().trim() : ""))
@@ -193,6 +196,7 @@ public class JudgeService {
                         .testCaseId(tc.getId())
                         .orderIndex(tc.getOrderIndex())
                         .passed(false)
+                        .verdict(Verdict.SYSTEM_ERROR.name())
                         .input(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getInput())
                         .expectedOutput(Boolean.TRUE.equals(tc.getIsHidden()) ? "[Hidden]" : tc.getExpectedOutput())
                         .actualOutput("")
@@ -249,12 +253,24 @@ public class JudgeService {
         return verdict == Verdict.COMPILE_ERROR || verdict == Verdict.RUNTIME_ERROR ? result.getStderr() : null;
     }
 
-    private SupportedLanguage resolveLanguage(String langName) {
+    private SupportedLanguage resolveLanguage(String langName, Problem problem) {
+        SupportedLanguage language;
         try {
-            return SupportedLanguage.fromName(langName);
+            language = SupportedLanguage.fromName(langName);
         } catch (IllegalArgumentException e) {
             throw new AppException(ErrorCode.UNSUPPORTED_LANGUAGE);
         }
+        if (problem.getBoilerplateCode() != null) {
+            try {
+                var languages = objectMapper.readTree(problem.getBoilerplateCode());
+                if (languages != null && languages.isObject() && languages.hasNonNull(language.getName())) {
+                    return language;
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+                log.warn("Invalid language configuration for problem {}", problem.getId());
+            }
+        }
+        throw new AppException(ErrorCode.UNSUPPORTED_LANGUAGE);
     }
 
     /**

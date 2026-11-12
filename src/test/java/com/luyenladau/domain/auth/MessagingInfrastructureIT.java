@@ -20,8 +20,9 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
@@ -40,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Explicit integration test: mvn -Dtest=MessagingInfrastructureIT test. Requires Kafka + Redis. */
+/** Explicit integration test: mvn -Dtest=MessagingInfrastructureIT test. Requires RabbitMQ + Redis. */
 @SpringBootTest(classes=MessagingInfrastructureIT.Config.class, webEnvironment=SpringBootTest.WebEnvironment.NONE,
         properties={"spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.hibernate.ddl-auto=create-drop",
                 "spring.jpa.show-sql=false", "jwt.secret=c3VwZXItc2VjcmV0LXRlc3Qta2V5LXdpdGgtYXQtbGVhc3QtMzItYnl0ZXM=",
@@ -61,9 +62,12 @@ class MessagingInfrastructureIT {
     }
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> "jdbc:h2:mem:messaging-" + RUN + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
-        registry.add("spring.kafka.bootstrap-servers", () -> System.getProperty("it.kafka.bootstrap-servers", "localhost:9092"));
-        registry.add("spring.kafka.consumer.group-id", () -> "lld-test-" + RUN);
-        registry.add("app.mail.topic", () -> "lld-test-mail-" + RUN);
+        registry.add("spring.rabbitmq.host", () -> System.getProperty("it.rabbitmq.host", "localhost"));
+        registry.add("spring.rabbitmq.port", () -> System.getProperty("it.rabbitmq.port", "5672"));
+        registry.add("spring.rabbitmq.username", () -> System.getProperty("it.rabbitmq.username", "luyenladau"));
+        registry.add("spring.rabbitmq.password", () -> System.getProperty("it.rabbitmq.password", "luyenladau-local"));
+        registry.add("spring.rabbitmq.virtual-host", () -> System.getProperty("it.rabbitmq.vhost", "/"));
+        registry.add("app.mail.queue", () -> "lld-test-mail-" + RUN);
         registry.add("app.rate-limit.prefix", () -> "lld-test:" + RUN + ":");
         registry.add("spring.data.redis.host", () -> System.getProperty("it.redis.host", "localhost"));
         registry.add("spring.data.redis.port", () -> System.getProperty("it.redis.port", "6379"));
@@ -76,7 +80,7 @@ class MessagingInfrastructureIT {
     @Autowired AccountEmailJobRepository jobs;
     @Autowired UserRepository users;
     @Autowired RefreshTokenRepository tokens;
-    @Autowired KafkaTemplate<String, String> kafka;
+    @Autowired RabbitTemplate rabbit;
     @Autowired RedisRateLimiter limits;
     @Autowired StringRedisTemplate redis;
     @Autowired org.springframework.core.env.Environment environment;
@@ -92,11 +96,14 @@ class MessagingInfrastructureIT {
                 .role(Role.USER).authProvider(AuthProvider.LOCAL).build());
     }
     @AfterAll static void closeSmtp() throws IOException { SMTP.close(); }
+    @AfterAll static void deleteTestQueue(@Autowired RabbitAdmin admin, @Autowired org.springframework.core.env.Environment environment) {
+        admin.deleteQueue(environment.getRequiredProperty("app.mail.queue"));
+    }
 
-    @Test void databaseOutboxPassesThroughRealKafkaToSmtpAndDuplicateEventIsIgnored() throws Exception {
+    @Test void databaseOutboxPassesThroughRealRabbitMqToSmtpAndDuplicateEventIsIgnored() throws Exception {
         accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
         publisher.publish(job.getId());
-        String raw = SMTP.messages.poll(20, TimeUnit.SECONDS); assertNotNull(raw, "Kafka consumer must deliver to SMTP fixture");
+        String raw = SMTP.messages.poll(20, TimeUnit.SECONDS); assertNotNull(raw, "RabbitMq consumer must deliver to SMTP fixture");
         var mime = new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
         String body = mime.getContent().toString();
         assertFalse(body.contains("/reset-password#token="));
@@ -107,12 +114,12 @@ class MessagingInfrastructureIT {
             var saved = users.findById(user.getId()).orElseThrow();
             assertTrue(resetOtp.matches(user.getId(), saved.getPasswordResetNonce(), token, saved.getPasswordResetHash()));
         });
-        kafka.send(environment.getRequiredProperty("app.mail.topic"), user.getId().toString(), job.getId() + ":" + job.getRevision()).get(10, TimeUnit.SECONDS);
+        rabbit.convertAndSend("", environment.getRequiredProperty("app.mail.queue"), job.getId() + ":" + job.getRevision());
         verify(delivery, timeout(10000).times(2)).deliver(job.getId(), job.getRevision());
         assertNull(SMTP.messages.poll(500, TimeUnit.MILLISECONDS));
         verify(mail, times(1)).send(anyString(), any(), anyString());
     }
-    @Test void smtpFailureIsRetriedThroughANewKafkaEventWithANewRevision() throws Exception {
+    @Test void smtpFailureIsRetriedThroughANewRabbitMqEventWithANewRevision() throws Exception {
         doThrow(new org.springframework.mail.MailSendException("fixture temporary SMTP failure"))
                 .doCallRealMethod().when(mail).send(anyString(), any(), anyString());
         accounts.requestVerification(user.getId()); var original = jobs.findAll().getFirst(); publisher.publish(original.getId());
@@ -125,7 +132,7 @@ class MessagingInfrastructureIT {
             assertEquals(0, jobs.count()); assertNotNull(users.findById(user.getId()).orElseThrow().getEmailVerificationHash());
         });
     }
-    @Test void registrationStaysPendingUntilTheOtpDeliveredThroughKafkaAndSmtpIsVerified() throws Exception {
+    @Test void registrationStaysPendingUntilTheOtpDeliveredThroughRabbitMqAndSmtpIsVerified() throws Exception {
         var registration = auth.register(com.luyenladau.common.dto.request.auth.RegisterRequest.builder()
                 .email("new-registration@example.test").username("new_registration").password("Password123!").build());
         assertTrue(registration.verificationRequired()); assertEquals(0, tokens.count());
@@ -165,22 +172,45 @@ class MessagingInfrastructureIT {
             assertNotNull(keys); assertEquals(1, keys.size()); assertTrue(redis.getExpire(keys.iterator().next()) > 0);
         } finally { pool.shutdownNow(); }
     }
-    @Test void unreachableKafkaLeavesTheDatabaseOutboxAvailableForRecovery() {
-        Map<String, Object> settings = new HashMap<>();
-        settings.put("bootstrap.servers", "127.0.0.1:1");
-        settings.put("key.serializer", org.apache.kafka.common.serialization.StringSerializer.class);
-        settings.put("value.serializer", org.apache.kafka.common.serialization.StringSerializer.class);
-        settings.put("max.block.ms", 1000); settings.put("delivery.timeout.ms", 2000); settings.put("request.timeout.ms", 1000);
-        var factory = new DefaultKafkaProducerFactory<String, String>(settings);
+    @Test void unreachableRabbitMqLeavesTheDatabaseOutboxAvailableForRecovery() {
+        var factory = new CachingConnectionFactory("127.0.0.1", 1);
+        factory.setConnectionTimeout(1000);
         try {
-            var unavailable = new AccountEmailPublisher(jobs, users, new KafkaTemplate<>(factory));
-            org.springframework.test.util.ReflectionTestUtils.setField(unavailable, "topic", environment.getRequiredProperty("app.mail.topic"));
+            var unavailable = new AccountEmailPublisher(jobs, users, new RabbitTemplate(factory));
+            org.springframework.test.util.ReflectionTestUtils.setField(unavailable, "queue", environment.getRequiredProperty("app.mail.queue"));
             accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
             assertThrows(IllegalStateException.class, () -> transactions.executeWithoutResult(status -> unavailable.publish(job.getId())));
             var saved = jobs.findById(job.getId()).orElseThrow(); assertNull(saved.getDispatchedUntil()); assertEquals(0, saved.getAttempts());
             assertTrue(jobs.readyIds(Instant.now(), org.springframework.data.domain.PageRequest.of(0, 10)).contains(job.getId()));
             verify(mail, never()).send(anyString(), any(), anyString());
         } finally { factory.destroy(); }
+    }
+    @Test void unroutableMessageLeavesTheDatabaseOutboxAvailableForRecovery() {
+        var unroutable = new AccountEmailPublisher(jobs, users, rabbit);
+        org.springframework.test.util.ReflectionTestUtils.setField(unroutable, "queue", "lld-missing-" + RUN);
+        accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
+        assertThrows(IllegalStateException.class, () -> transactions.executeWithoutResult(status -> unroutable.publish(job.getId())));
+        assertNull(jobs.findById(job.getId()).orElseThrow().getDispatchedUntil());
+        verify(mail, never()).send(anyString(), any(), anyString());
+    }
+    @Test void malformedMessageDoesNotBlockTheNextValidJob() throws Exception {
+        rabbit.convertAndSend("", environment.getRequiredProperty("app.mail.queue"), "invalid-event");
+        accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
+        publisher.publish(job.getId());
+        assertNotNull(SMTP.messages.poll(20, TimeUnit.SECONDS));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(0, jobs.count()));
+        verify(mail, times(1)).send(anyString(), any(), anyString());
+    }
+    @Test void temporaryConsumerFailureRetriesBeforeAcknowledgingTheJob() throws Exception {
+        doThrow(new IllegalStateException("fixture temporary database failure"))
+                .doThrow(new IllegalStateException("fixture temporary database failure"))
+                .doCallRealMethod().when(delivery).deliver(anyLong(), anyString());
+        accounts.requestPasswordReset(user.getEmail()); var job = jobs.findAll().getFirst();
+        publisher.publish(job.getId());
+        assertNotNull(SMTP.messages.poll(20, TimeUnit.SECONDS));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(0, jobs.count()));
+        verify(delivery, times(3)).deliver(job.getId(), job.getRevision());
+        verify(mail, times(1)).send(anyString(), any(), anyString());
     }
     @Test void unreachableRedisDoesNotAllowSensitiveRequestsThrough() {
         var client = LettuceClientConfiguration.builder().commandTimeout(Duration.ofMillis(300))

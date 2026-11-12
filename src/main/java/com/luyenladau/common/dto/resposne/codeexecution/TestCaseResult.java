@@ -17,6 +17,7 @@ public class TestCaseResult {
     private Long testCaseId;
     private Integer orderIndex;
     private boolean passed;
+    private String verdict;
     private String input;
     private String expectedOutput;
     private String actualOutput;

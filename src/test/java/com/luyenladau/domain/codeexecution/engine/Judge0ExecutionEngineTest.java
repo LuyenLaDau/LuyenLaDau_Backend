@@ -25,6 +25,8 @@ class Judge0ExecutionEngineTest {
         server.expect(anything())
                 .andExpect(jsonPath("$.cpu_time_limit").value(seconds))
                 .andExpect(jsonPath("$.wall_time_limit").value(seconds * 2))
+                .andExpect(jsonPath("$.max_file_size").value(1024))
+                .andExpect(jsonPath("$.enable_network").value(false))
                 .andRespond(withSuccess("{\"status\":{\"id\":3},\"exit_code\":0}", MediaType.APPLICATION_JSON));
         assertThat(engine.execute(SupportedLanguage.PYTHON, "pass", "", seconds).isSystemError()).isFalse();
         server.verify();
@@ -44,7 +46,20 @@ class Judge0ExecutionEngineTest {
     @Test
     void httpFailuresAreSystemFailures() {
         server.expect(anything()).andRespond(withServerError());
-        assertThat(engine.execute(SupportedLanguage.PYTHON, "pass", "", 5).isSystemError()).isTrue();
+        var result = engine.execute(SupportedLanguage.PYTHON, "pass", "", 5);
+        assertThat(result.isSystemError()).isTrue();
+        assertThat(result.getErrorMessage()).isEqualTo("Execution service unavailable. Please try again.");
+    }
+
+    @Test
+    void internalEngineDiagnosticsAreNotReturnedToTheBrowser() {
+        server.expect(anything()).andRespond(withSuccess(
+                "{\"status\":{\"id\":13},\"stdout\":\"cHJpdmF0ZQ==\",\"stderr\":\"cHJpdmF0ZQ==\"}", MediaType.APPLICATION_JSON));
+        var result = engine.execute(SupportedLanguage.PYTHON, "pass", "", 5);
+        assertThat(result.isSystemError()).isTrue();
+        assertThat(result.getStdout()).isEmpty();
+        assertThat(result.getStderr()).isEmpty();
+        assertThat(result.getErrorMessage()).doesNotContain("private");
     }
 
     @Test
@@ -53,6 +68,7 @@ class Judge0ExecutionEngineTest {
                 "{\"status\":{\"id\":11},\"exit_code\":1,\"stderr\":\"VmFsdWVFcnJvcg==\"}", MediaType.APPLICATION_JSON));
         var result = engine.execute(SupportedLanguage.PYTHON, "raise ValueError()", "", 5);
         assertThat(result.isSystemError()).isFalse();
+        assertThat(result.isRuntimeError()).isTrue();
         assertThat(result.getStatus()).isEqualTo(SubmissionStatus.ERROR);
         assertThat(result.getStderr()).isEqualTo("ValueError");
     }

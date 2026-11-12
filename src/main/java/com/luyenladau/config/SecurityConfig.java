@@ -1,6 +1,9 @@
 package com.luyenladau.config;
 
 import lombok.RequiredArgsConstructor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.luyenladau.common.dto.resposne.ApiResponse;
+import com.luyenladau.common.exception.ErrorCode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -45,13 +48,22 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> {
                 }) // Enable CORS with CorsConfig bean
                 .exceptionHandling(exception -> exception
-                        .authenticationEntryPoint(jwtAuthenticationEntryPoint))
+                        .authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                        .accessDeniedHandler((request, response, denied) -> {
+                            // Write the response directly; sendError dispatches to /error,
+                            // where a stateless security context can turn a 403 into a 401.
+                            var error = ErrorCode.ACCESS_DENIED;
+                            response.setStatus(error.getStatusCode().value());
+                            response.setContentType("application/json");
+                            objectMapper.writeValue(response.getOutputStream(), ApiResponse.builder()
+                                    .code(error.getCode()).message(error.getMessage()).build());
+                        }))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth

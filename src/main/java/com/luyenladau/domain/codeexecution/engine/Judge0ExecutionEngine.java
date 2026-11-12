@@ -76,7 +76,7 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
                         .systemError(true)
                         .exitCode(-1)
                         .executionTimeMs(executionTimeMs)
-                        .errorMessage("Judge0 returned empty response")
+                        .errorMessage("Execution service unavailable. Please try again.")
                         .build();
             }
 
@@ -92,7 +92,7 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
                     .systemError(true)
                     .exitCode(-1)
                     .executionTimeMs(executionTimeMs)
-                    .errorMessage("Judge0 API error: " + e.getMessage())
+                    .errorMessage("Execution service unavailable. Please try again.")
                     .build();
         }
     }
@@ -109,6 +109,8 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
         request.put("cpu_time_limit", cpuTimeLimit);
         request.put("wall_time_limit", cpuTimeLimit * 2);
         request.put("memory_limit", config.getDefaultMemoryLimitKb());
+        request.put("max_file_size", Math.max(1, config.getMaxOutputBytes() / 1024));
+        request.put("enable_network", false);
 
         if (config.isUseBase64()) {
             request.put("source_code", encodeBase64(sourceCode));
@@ -162,8 +164,12 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
         return ExecutionResult.builder()
                 .status(status)
                 .systemError(systemError)
-                .stdout(stdout != null ? stdout : "")
-                .stderr(fullStderr)
+                .runtimeError(response.getStatus() != null && switch (response.getStatus().getId()) {
+                    case 7, 8, 9, 10, 11, 12, 14 -> true;
+                    default -> false;
+                })
+                .stdout(!systemError && stdout != null ? stdout : "")
+                .stderr(systemError ? "" : fullStderr)
                 .exitCode(response.getExitCode())
                 .executionTimeMs(executionTimeMs)
                 .errorMessage(systemError

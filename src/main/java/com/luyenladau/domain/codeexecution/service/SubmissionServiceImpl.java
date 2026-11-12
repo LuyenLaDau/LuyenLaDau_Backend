@@ -27,6 +27,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Override
     @Transactional
     public SubmissionResponse createSubmission(SubmissionRequest request, Long userId, String clientIp) {
+        if (userId == null) throw new AppException(ErrorCode.UNAUTHORIZED);
         // 1. Validate & resolve language
         SupportedLanguage language;
         try {
@@ -102,7 +103,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         } catch (Exception e) {
             log.error("Execution failed for submission {}: {}", submission.getId(), e.getMessage(), e);
             submission.setStatus(SubmissionStatus.ERROR);
-            submission.setErrorMessage("Internal execution error: " + e.getMessage());
+            submission.setErrorMessage("Execution service unavailable. Please try again.");
         }
 
         submissionRepository.save(submission);

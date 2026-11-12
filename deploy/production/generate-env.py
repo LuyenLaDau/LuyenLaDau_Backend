@@ -16,7 +16,7 @@ password_file = root / 'secrets/admin-password'
 if destination.exists() or password_file.exists():
     raise SystemExit('Existing configuration found. No files were changed.')
 values = {}
-for key in ['DB_ROOT_PASSWORD', 'DB_MIGRATION_PASSWORD', 'DB_RUNTIME_PASSWORD', 'REDIS_PASSWORD', 'INTERNAL_API_KEY', 'JUDGE0_AUTH_TOKEN', 'JUDGE0_POSTGRES_PASSWORD', 'JUDGE0_REDIS_PASSWORD']:
+for key in ['DB_ROOT_PASSWORD', 'DB_MIGRATION_PASSWORD', 'DB_RUNTIME_PASSWORD', 'REDIS_PASSWORD', 'RABBITMQ_PASSWORD', 'INTERNAL_API_KEY', 'JUDGE0_AUTH_TOKEN', 'JUDGE0_POSTGRES_PASSWORD', 'JUDGE0_REDIS_PASSWORD']:
     values[key] = secrets.token_urlsafe(36)
 values.update(APP_DOMAIN=args.domain, ADMIN_BOOTSTRAP_EMAIL=args.admin_email, ADMIN_BOOTSTRAP_ENABLED='true',
               JWT_SECRET=base64.b64encode(secrets.token_bytes(48)).decode())

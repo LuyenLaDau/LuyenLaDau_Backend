@@ -19,7 +19,7 @@ class QuestionBankDataSeederTest {
         seeder.run();
         verify(questions, times(1)).saveAll(argThat(items -> {
             int count = 0; for (QuestionBank ignored : items) count++;
-            return count == 12;
+            return count == 40;
         }));
         verify(state, times(1)).save(any());
         verify(questions, times(1)).count();

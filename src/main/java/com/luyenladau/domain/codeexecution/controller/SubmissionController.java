@@ -39,7 +39,7 @@ public class SubmissionController {
             String email = authentication.getName();
             userId = userRepository.findByEmail(email)
                     .map(user -> user.getId())
-                    .orElse(null);
+                    .orElseThrow(() -> new AppException(ErrorCode.UNAUTHORIZED));
         }
 
         String clientIp = getClientIp(httpRequest);
@@ -77,13 +77,9 @@ public class SubmissionController {
     }
 
     /**
-     * Extract real client IP, respecting X-Forwarded-For header for proxied requests.
+     * The servlet container resolves forwarded addresses only for trusted proxies.
      */
     private String getClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
         return request.getRemoteAddr();
     }
 }

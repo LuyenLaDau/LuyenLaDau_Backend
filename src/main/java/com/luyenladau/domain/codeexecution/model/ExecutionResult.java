@@ -26,4 +26,7 @@ public class ExecutionResult {
 
     /** Infrastructure failure, distinct from an error in the submitted program. */
     private boolean systemError;
+
+    /** Engine positively identified a runtime failure; stderr is not a compiler signal. */
+    private boolean runtimeError;
 }
