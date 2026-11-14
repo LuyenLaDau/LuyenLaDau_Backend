@@ -10,12 +10,15 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockCookie;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.hamcrest.Matchers.containsString;
 
 @WebMvcTest(value={AccountController.class, AuthController.class}, properties={"debug=false", "logging.level.root=WARN"})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
@@ -28,6 +31,35 @@ class AccountHttpSecurityTest {
     @MockBean CurrentUserService current;
     @MockBean JwtService jwt;
     @MockBean CustomUserDetailsService details;
+    @Test void loginIssuesHttpOnlyRefreshCookieWithoutReturningItInJson() throws Exception {
+        when(auth.login(any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .accessToken("access-token").refreshToken("refresh-token").userId(1L).build());
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"owner@example.test\",\"password\":\"Password123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/")))
+                .andExpect(result -> org.junit.jupiter.api.Assertions.assertTrue(
+                        result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                                .anyMatch(value -> value.contains("Path=/auth") && !value.contains("Max-Age=0"))))
+                .andExpect(jsonPath("$.result.accessToken").value("access-token"))
+                .andExpect(jsonPath("$.result.refreshToken").doesNotExist());
+    }
+    @Test void refreshRequiresAllowedOriginAndReadsCookie() throws Exception {
+        when(auth.refreshToken(any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .accessToken("next-access").refreshToken("next-refresh").userId(1L).build());
+        mvc.perform(post("/auth/refresh").cookie(new MockCookie("lld_refresh_token", "old-refresh")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/auth/refresh").header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .cookie(new MockCookie("lld_refresh_token", "old-refresh")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(result -> org.junit.jupiter.api.Assertions.assertTrue(
+                        result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                                .anyMatch(value -> value.contains("Path=/auth") && !value.contains("Max-Age=0"))))
+                .andExpect(jsonPath("$.result.refreshToken").doesNotExist());
+        verify(auth).refreshToken(argThat(request -> "old-refresh".equals(request.getRefreshToken())));
+    }
     @Test void accountMutationsAndProfileRequireAuthentication() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isUnauthorized());
         for (String route : new String[]{"/account/password", "/account/google", "/account/password/setup", "/account/email/verification", "/account/logout-all"})

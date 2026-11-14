@@ -7,7 +7,6 @@ import com.luyenladau.common.dto.resposne.ai.ScenarioAResponse;
 import com.luyenladau.common.dto.resposne.ai.ScenarioBResponse;
 import com.luyenladau.domain.evaluation.dto.CvEvaluationHistoryItemResponse;
 import com.luyenladau.domain.evaluation.dto.CvEvaluationResponse;
-import com.luyenladau.domain.evaluation.dto.CvPresignUploadResponse;
 import com.luyenladau.domain.evaluation.service.EvaluationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -25,12 +24,6 @@ public class EvaluationController {
 
     private final EvaluationService evaluationService;
     private final com.luyenladau.domain.auth.service.CurrentUserService currentUser;
-
-    @GetMapping("/cv/presign-upload")
-    public ApiResponse<CvPresignUploadResponse> getCvPresignUpload() {
-        CvPresignUploadResponse response = evaluationService.generateCvPresignUpload();
-        return ApiResponse.<CvPresignUploadResponse>builder().result(response).build();
-    }
 
     @PostMapping("/scenario-a")
     public ApiResponse<ScenarioAResponse> evaluateScenarioA(@RequestBody ScenarioARequest scenarioARequest){

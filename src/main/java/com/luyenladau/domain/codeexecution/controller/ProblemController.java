@@ -10,6 +10,7 @@ import com.luyenladau.common.exception.AppException;
 import com.luyenladau.common.exception.ErrorCode;
 import com.luyenladau.domain.codeexecution.service.JudgeService;
 import com.luyenladau.domain.codeexecution.service.ProblemService;
+import com.luyenladau.config.CodeExecutionQuota;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ public class ProblemController {
 
     private final ProblemService problemService;
     private final JudgeService judgeService;
+    private final CodeExecutionQuota codeExecutionQuota;
     private final UserRepository userRepository;
 
     /**
@@ -86,7 +88,10 @@ public class ProblemController {
         Long userId = extractUserId(authentication);
         String clientIp = getClientIp(httpRequest);
 
-        SubmissionResponse response = judgeService.runCode(request, userId, clientIp);
+        SubmissionResponse response;
+        try (var permit = codeExecutionQuota.acquire(userId)) {
+            response = judgeService.runCode(request, userId, clientIp);
+        }
 
         return ResponseEntity.ok(
                 ApiResponse.<SubmissionResponse>builder()
@@ -111,7 +116,10 @@ public class ProblemController {
         Long userId = extractUserId(authentication);
         String clientIp = getClientIp(httpRequest);
 
-        SubmissionResponse response = judgeService.submitCode(request, userId, clientIp);
+        SubmissionResponse response;
+        try (var permit = codeExecutionQuota.acquire(userId)) {
+            response = judgeService.submitCode(request, userId, clientIp);
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 ApiResponse.<SubmissionResponse>builder()

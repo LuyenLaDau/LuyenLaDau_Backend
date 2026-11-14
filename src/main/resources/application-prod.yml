@@ -48,6 +48,9 @@ management:
     mail:
       enabled: false
 app:
+  auth:
+    refresh-cookie-path: /api/auth
+    refresh-cookie-secure: true
   seed-content: false
   frontend-url: ${APP_FRONTEND_URL}
   cors:

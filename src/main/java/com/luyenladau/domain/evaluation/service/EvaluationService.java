@@ -23,8 +23,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import com.luyenladau.domain.evaluation.dto.CvPresignUploadResponse;
-import com.luyenladau.integration.cloudinary.CloudinaryService;
 
 @Slf4j
 @Service
@@ -34,16 +32,11 @@ public class EvaluationService {
     private final AiFeginClient aiFeginClient;
     private final CvEvaluationRepository cvEvaluationRepository;
     private final ObjectMapper objectMapper;
-    private final CloudinaryService cloudinaryService;
     private final java.util.Set<Long> scanningOwners = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter
             .ofPattern("dd MMM yyyy")
             .withZone(ZoneId.systemDefault());
-
-    public CvPresignUploadResponse generateCvPresignUpload() {
-        return cloudinaryService.generatePresignedUpload();
-    }
 
     public ScenarioAResponse processScenarioAEvaluation(ScenarioARequest scenarioARequest) {
         return aiFeginClient.evaluateScenarioA(scenarioARequest);

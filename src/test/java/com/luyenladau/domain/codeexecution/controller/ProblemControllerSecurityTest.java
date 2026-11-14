@@ -32,6 +32,7 @@ class ProblemControllerSecurityTest {
     @MockBean JwtService jwt;
     @MockBean CustomUserDetailsService userDetails;
     @MockBean RedisRateLimiter rateLimiter;
+    @MockBean CodeExecutionQuota codeExecutionQuota;
 
     @Test void executionAndHistoryRequireAuthentication() throws Exception {
         mvc.perform(post("/api/problems/1/run").contentType(MediaType.APPLICATION_JSON)

@@ -6,7 +6,6 @@ import com.luyenladau.common.exception.AppException;
 import com.luyenladau.domain.evaluation.entity.CvEvaluation;
 import com.luyenladau.domain.evaluation.repository.CvEvaluationRepository;
 import com.luyenladau.integration.ai.client.AiFeginClient;
-import com.luyenladau.integration.cloudinary.CloudinaryService;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.*;
@@ -21,11 +20,10 @@ import static org.mockito.ArgumentMatchers.*;
 class EvaluationServiceTest {
     @Mock AiFeginClient ai;
     @Mock CvEvaluationRepository repository;
-    @Mock CloudinaryService cloudinary;
     EvaluationService service;
     MockMultipartFile file = new MockMultipartFile("file", "cv.pdf", "application/pdf", "%PDF-private CV".getBytes());
 
-    @BeforeEach void setup() { service = new EvaluationService(ai, repository, new ObjectMapper(), cloudinary); }
+    @BeforeEach void setup() { service = new EvaluationService(ai, repository, new ObjectMapper()); }
 
     @Test void anonymousHistoryDoesNotFallBackToEveryUsersCv() {
         assertThrows(AppException.class, () -> service.getCvEvaluationHistory(null));

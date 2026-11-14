@@ -58,7 +58,7 @@ services:
     command: ["/api/scripts/server"]
     mem_limit: 1g
     cpus: 1.0
-    privileged: true
+    pids_limit: 256
 
   # ── Judge0 Workers (Code Execution) ──
   judge0-workers:
@@ -67,6 +67,9 @@ services:
     command: ["./scripts/workers"]
     mem_limit: 2g
     cpus: 2.0
+    pids_limit: 256
+    # The isolate worker needs elevated container capabilities. Run this stack
+    # on a dedicated host without routes to application databases or brokers.
     privileged: true
 
   # ── PostgreSQL for Judge0 (separate from main app DB) ──

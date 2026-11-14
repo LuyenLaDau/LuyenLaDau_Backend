@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
 class SubmissionControllerSecurityTest {
     @org.springframework.boot.test.mock.mockito.MockBean com.luyenladau.config.RedisRateLimiter rateLimiter;
+    @MockBean CodeExecutionQuota codeExecutionQuota;
 
     @Autowired MockMvc mvc;
     @MockBean SubmissionService submissions;

@@ -29,12 +29,20 @@ class DockerExecutionScriptTest {
 
         // Stub compilation and make the resulting program echo stdin. This executes
         // the generated shell script without needing installed Java/C++ compilers.
-        String stubs = "javac() { :; }\njava() { cat; }\n"
-                + "g++() { while [ \"$1\" != '-o' ]; do shift; done; shift; "
-                + "printf '#!/bin/sh\\ncat\\n' > \"$1\"; chmod +x \"$1\"; }\n";
+        String stubs = "javac() { :; }\njava() { cat; }\n";
+        // POSIX sh does not allow '+' in function names, so stub g++ via PATH.
+        Path compilerStub = directory.resolve("g++");
+        Files.writeString(compilerStub, "#!/bin/sh\n"
+                + "while [ \"$1\" != '-o' ]; do shift; done\n"
+                + "shift\n"
+                + "printf '#!/bin/sh\\ncat\\n' > \"$1\"\n"
+                + "chmod +x \"$1\"\n", StandardCharsets.UTF_8);
+        assertThat(compilerStub.toFile().setExecutable(true)).isTrue();
         Path script = directory.resolve("run.sh");
         Files.writeString(script, stubs + engine.buildExecutionScript(language, source, input), StandardCharsets.UTF_8);
-        Process process = new ProcessBuilder(shell, script.toString().replace('\\', '/')).start();
+        ProcessBuilder builder = new ProcessBuilder(shell, script.toString().replace('\\', '/'));
+        builder.environment().put("PATH", directory + java.io.File.pathSeparator + builder.environment().get("PATH"));
+        Process process = builder.start();
         process.getOutputStream().close();
         assertThat(process.waitFor(10, TimeUnit.SECONDS)).isTrue();
         String stderr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);

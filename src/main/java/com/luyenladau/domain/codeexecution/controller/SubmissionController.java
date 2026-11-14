@@ -5,6 +5,7 @@ import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.codeexecution.SubmissionResponse;
 import com.luyenladau.domain.auth.repository.UserRepository;
 import com.luyenladau.domain.codeexecution.service.SubmissionService;
+import com.luyenladau.config.CodeExecutionQuota;
 import com.luyenladau.common.exception.AppException;
 import com.luyenladau.common.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 public class SubmissionController {
 
     private final SubmissionService submissionService;
+    private final CodeExecutionQuota codeExecutionQuota;
     private final UserRepository userRepository;
 
     /**
@@ -44,7 +46,10 @@ public class SubmissionController {
 
         String clientIp = getClientIp(httpRequest);
 
-        SubmissionResponse response = submissionService.createSubmission(request, userId, clientIp);
+        SubmissionResponse response;
+        try (var permit = codeExecutionQuota.acquire(userId)) {
+            response = submissionService.createSubmission(request, userId, clientIp);
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 ApiResponse.<SubmissionResponse>builder()
