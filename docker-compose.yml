@@ -1,0 +1,148 @@
+name: lld-infrastructure
+
+# ──────────────────────────────────────────────────────────────────────────────
+# LuyenLaDau — Supporting Infrastructure Services (Redis, Kafka, Judge0)
+#
+# Dành cho môi trường Local Development:
+# Bạn chạy Backend Spring Boot trực tiếp trên IDE (IntelliJ / VS Code).
+# File compose này chỉ khởi chạy các dịch vụ hạ tầng bổ trợ.
+#
+# Khởi chạy tất cả:
+#   docker compose up -d
+#
+# Hoặc chỉ chạy Redis + Kafka (nếu chưa cần chấm code):
+#   docker compose up -d redis kafka
+# ──────────────────────────────────────────────────────────────────────────────
+
+x-judge0-common: &judge0-common
+  image: judge0/judge0:1.13.1
+  restart: unless-stopped
+  environment:
+    - POSTGRES_HOST=judge0-db
+    - POSTGRES_PORT=5432
+    - POSTGRES_DB=judge0
+    - POSTGRES_USER=judge0
+    - POSTGRES_PASSWORD=judge0password
+    - REDIS_HOST=judge0-redis
+    - REDIS_PORT=6379
+    - JUDGE0_AUTHN_TOKEN=luyenladau-judge0-secret-token-2026
+    - CPU_TIME_LIMIT=10
+    - MAX_CPU_TIME_LIMIT=${JUDGE0_MAX_CPU_TIME_LIMIT:-60}
+    - CPU_EXTRA_TIME=2
+    - WALL_TIME_LIMIT=20
+    - MAX_WALL_TIME_LIMIT=120
+    - MEMORY_LIMIT=256000
+    - MAX_PROCESSES_AND_OR_THREADS=64
+    - ENABLE_NETWORK=false
+    - MAX_FILE_SIZE=1024
+    - RAILS_MAX_THREADS=8
+  depends_on:
+    judge0-db:
+      condition: service_healthy
+    judge0-redis:
+      condition: service_healthy
+
+services:
+  # ============================================================================
+  # 1. Redis 7.4 (Dành cho Spring Boot: Rate Limiting, OTP, Token Blacklist)
+  # ============================================================================
+  redis:
+    image: redis:7.4-alpine
+    container_name: lld-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ============================================================================
+  # 2. Apache Kafka 3.9 (Dành cho Spring Boot: Hàng đợi Email & Sự kiện Async)
+  # ============================================================================
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: lld-kafka
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ============================================================================
+  # 3. Judge0 CE (Dành cho Spring Boot: Sandbox thực thi & chấm điểm Code)
+  # ============================================================================
+  judge0-server:
+    <<: *judge0-common
+    container_name: judge0-server
+    ports:
+      - "127.0.0.1:2358:2358"
+    privileged: true
+
+  judge0-workers:
+    <<: *judge0-common
+    container_name: judge0-workers
+    command: ["./scripts/workers"]
+    privileged: true
+
+  judge0-db:
+    image: postgres:16-alpine
+    container_name: judge0-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=judge0password
+    volumes:
+      - judge0-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  judge0-redis:
+    image: redis:7-alpine
+    container_name: judge0-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb"]
+    volumes:
+      - judge0-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  redis-data:
+  kafka-data:
+  judge0-postgres-data:
+  judge0-redis-data:

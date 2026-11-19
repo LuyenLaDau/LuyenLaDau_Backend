@@ -18,6 +18,11 @@ import java.util.Objects;
 @ControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    ResponseEntity<ApiResponse<?>> handlingResponseStatus(org.springframework.web.server.ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).body(ApiResponse.builder()
+                .code(error.getStatusCode().value()).message(error.getReason()).build());
+    }
     @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
     ResponseEntity<ApiResponse<?>> staleContent(Exception error) {
         return ResponseEntity.status(409).body(ApiResponse.builder().code(ErrorCode.STALE_CONTENT.getCode()).message(ErrorCode.STALE_CONTENT.getMessage()).build());
