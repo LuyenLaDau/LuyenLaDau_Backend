@@ -1,5 +1,6 @@
 package com.luyenladau.common.dto.request.auth;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,9 +13,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class LoginRequest {
 
-    @NotBlank(message = "Email is required")
+    @NotBlank(message = "Email or username is required")
     @jakarta.validation.constraints.Size(max = 255)
-    private String email;
+    @JsonAlias({"email", "username"})
+    private String identifier;
 
     @NotBlank(message = "Password is required")
     @jakarta.validation.constraints.Size(max = 128)

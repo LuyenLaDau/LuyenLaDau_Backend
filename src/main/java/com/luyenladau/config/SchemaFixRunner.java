@@ -7,8 +7,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * One-time schema migration: ensure the password column in users table
- * is nullable to support Google OAuth users (who don't have a password).
+ * Development schema upgrades for nullable passwords/legacy owners and
+ * case-insensitive username uniqueness and supported authentication providers.
+ * Production uses Flyway migrations.
  *
  * Hibernate ddl-auto=update cannot drop NOT NULL constraints, so we
  * run this ALTER manually at startup. It is idempotent — running it
@@ -26,9 +27,16 @@ public class SchemaFixRunner implements ApplicationRunner {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public void run(ApplicationArguments args) {
         jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN password DROP NOT NULL");
         jdbcTemplate.execute("ALTER TABLE interview_sessions ALTER COLUMN user_id DROP NOT NULL");
-        log.info("Nullable password and legacy interview owner constraints applied");
+        jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_ci ON users (lower(username))");
+        // Hibernate schema update does not widen CHECK constraints when an enum grows.
+        // Replace and validate inside one transaction, keeping existing accounts intact.
+        jdbcTemplate.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_auth_provider_check");
+        jdbcTemplate.execute("ALTER TABLE users ADD CONSTRAINT users_auth_provider_check CHECK (auth_provider IN ('LOCAL', 'GOOGLE', 'BOTH')) NOT VALID");
+        jdbcTemplate.execute("ALTER TABLE users VALIDATE CONSTRAINT users_auth_provider_check");
+        log.info("Development account and interview schema constraints applied");
     }
 }

@@ -23,19 +23,22 @@ class Judge0ExecutionEngineTest {
     @ValueSource(ints = {1, 10, 60})
     void honorsTheProblemTimeLimitInsteadOfClampingToTheDefault(int seconds) {
         server.expect(anything())
+                .andExpect(queryParam("fields", org.hamcrest.Matchers.containsString("exit_code")))
                 .andExpect(jsonPath("$.cpu_time_limit").value(seconds))
                 .andExpect(jsonPath("$.wall_time_limit").value(seconds * 2))
                 .andExpect(jsonPath("$.max_file_size").value(1024))
                 .andExpect(jsonPath("$.enable_network").value(false))
                 .andRespond(withSuccess("{\"status\":{\"id\":3},\"exit_code\":0}", MediaType.APPLICATION_JSON));
-        assertThat(engine.execute(SupportedLanguage.PYTHON, "pass", "", seconds).isSystemError()).isFalse();
+        var result = engine.execute(SupportedLanguage.PYTHON, "pass", "", seconds);
+        assertThat(result.isSystemError()).isFalse();
+        assertThat(result.getExitCode()).isZero();
         server.verify();
     }
 
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 13, 99})
     void unfinishedAndInternalResponsesAreSystemFailures(int status) {
-        server.expect(requestTo("http://localhost:2358/submissions?base64_encoded=true&wait=true"))
+        server.expect(requestTo("http://localhost:2358/submissions?base64_encoded=true&wait=true&fields=status,stdout,stderr,compile_output,time,memory,exit_code"))
                 .andRespond(withSuccess("{\"status\":{\"id\":" + status + "}}", MediaType.APPLICATION_JSON));
         var result = engine.execute(SupportedLanguage.PYTHON, "print('ok')", "", 5);
         assertThat(result.isSystemError()).isTrue();
@@ -71,5 +74,6 @@ class Judge0ExecutionEngineTest {
         assertThat(result.isRuntimeError()).isTrue();
         assertThat(result.getStatus()).isEqualTo(SubmissionStatus.ERROR);
         assertThat(result.getStderr()).isEqualTo("ValueError");
+        assertThat(result.getExitCode()).isEqualTo(1);
     }
 }

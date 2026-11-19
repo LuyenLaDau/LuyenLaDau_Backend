@@ -1,5 +1,51 @@
 # Tài khoản, mật khẩu và Google
 
+## Đăng nhập bằng email hoặc tên đăng nhập
+
+Form đăng nhập dùng một ô **Email hoặc tên đăng nhập** và mật khẩu. Backend nhận
+`POST /auth/login` với `{ "identifier": "ten_dang_nhap", "password": "..." }`;
+`identifier` có thể là email. Tên trường cũ `email` và tên `username` vẫn được
+chấp nhận để tương thích client cũ. Bỏ khoảng trắng hai đầu định danh, tra email
+và username không phân biệt chữ hoa/thường. JWT vẫn nhận diện bằng email/ID tài
+khoản, không đổi chủ sở hữu dữ liệu khi người dùng đổi username.
+
+Username có 3–50 ký tự chữ không dấu, số, `.`, `_`, `-`, duy nhất không phân biệt
+hoa/thường. Đăng ký và đổi profile kiểm tra trùng; unique index
+`uq_users_username_ci` trên `lower(username)` chặn cả hai yêu cầu ghi đồng thời.
+Khi login bằng username đúng mật khẩu nhưng tài khoản đang chờ xác minh, trả
+403/code `1024`, `result: {email}` để frontend mở OTP với đúng địa chỉ. Không trả
+email này khi mật khẩu sai.
+
+Google đăng nhập lần đầu tạo username từ tên Google đã chuẩn hóa, thêm hậu tố
+ngẫu nhiên nếu trùng. Người dùng có thể đổi tên trong **Tài khoản và bảo mật**;
+không tạo mật khẩu cục bộ từ mật khẩu Google. Khi chưa có mật khẩu cục bộ, họ tiếp
+tục dùng nút Google; sau khi thiết lập mật khẩu trong profile, dùng được cả email
+và username với mật khẩu mới. Các lần Google đăng nhập sau nhận diện bằng Google
+subject, giữ nguyên username hiện tại. Email Google trùng tài khoản đã có mật
+khẩu vẫn yêu cầu xác nhận mật khẩu để liên kết, không gộp theo tên hiển thị.
+
+Production chạy migration `V6__unique_username_ignore_case.sql`; dev tạo cùng
+index qua `SchemaFixRunner`. Với dữ liệu cũ, kiểm tra trước khi nâng cấp:
+
+```sql
+SELECT lower(username) AS normalized_username, count(*) AS accounts
+FROM users
+WHERE username IS NOT NULL
+GROUP BY lower(username)
+HAVING count(*) > 1;
+```
+
+Nếu có bản ghi trùng, xử lý tên từng tài khoản rõ ràng trước khi tạo index.
+Migration không tự đổi tên, xóa tài khoản hay gộp lịch sử.
+
+Database cũ có thể còn CHECK `users_auth_provider_check` chỉ nhận `LOCAL` và
+`GOOGLE`. Khi tài khoản Google đặt/reset mật khẩu hoặc tài khoản email liên kết
+Google, provider chuyển thành `BOTH`. Migration
+`V7__allow_combined_auth_provider.sql` mở rộng CHECK cho cả ba giá trị và kiểm tra
+lại dữ liệu hiện có trong cùng transaction. Dev áp dụng tương đương khi khởi động
+qua `SchemaFixRunner`. Không bỏ kiểm tra CHECK vĩnh viễn, không thay provider
+thành `LOCAL` để né lỗi, và không xóa lịch sử tài khoản.
+
 ## Cấu hình Gmail gửi thư
 
 1. Tạo/chọn tài khoản Gmail dùng làm địa chỉ gửi thư cho website.
@@ -92,6 +138,7 @@ Khởi động lại frontend/backend sau khi cập nhật `.env`. SMTP và OAut
 | Endpoint | Quyền | Chức năng |
 |---|---|---|
 | `POST /auth/register` | Công khai | `{username,email,password}` → `{email,verificationRequired:true}`; chưa cấp phiên |
+| `POST /auth/login` | Công khai | `{identifier,password}`; identifier là email hoặc username; nhận alias `email`/`username` từ client cũ; tài khoản chờ xác minh trả code `1024` và `{email}` sau khi kiểm tra đúng mật khẩu |
 | `POST /auth/forgot-password` | Công khai | `{email}` → tiếp nhận yêu cầu gửi thư |
 | `POST /auth/reset-password` | Email + OTP một lần | `{email,otp,newPassword}`; `otp` là chuỗi 6 số, giữ số 0 ở đầu; code `1023` khi mã sai/hết hạn/đã dùng |
 | `POST /auth/verify-email` | Email + OTP một lần | `{email,otp}`; code `1025` khi mã sai/hết hạn/đã dùng |

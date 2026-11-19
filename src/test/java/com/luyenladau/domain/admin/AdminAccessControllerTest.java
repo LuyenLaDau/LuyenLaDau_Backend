@@ -4,6 +4,7 @@ import com.luyenladau.config.*;
 import com.luyenladau.domain.auth.controller.AdminUserController;
 import com.luyenladau.domain.auth.service.*;
 import com.luyenladau.domain.admin.controller.AdminOperationsController;
+import com.luyenladau.domain.admin.controller.AdminAiController;
 import com.luyenladau.domain.admin.service.*;
 import com.luyenladau.domain.admin.repository.AdminAuditRepository;
 import com.luyenladau.domain.auth.repository.AccountEmailJobRepository;
@@ -21,13 +22,14 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(value={AdminUserController.class, AdminOperationsController.class}, properties={"debug=false", "logging.level.root=WARN"})
+@WebMvcTest(value={AdminUserController.class, AdminOperationsController.class, AdminAiController.class}, properties={"debug=false", "logging.level.root=WARN"})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
 class AdminAccessControllerTest {
     @Autowired MockMvc mvc;
     @MockBean AdminUserService users;
     @MockBean AdminOperationsService operations;
     @MockBean AdminServicesService services;
+    @MockBean AdminAiService ai;
     @MockBean AdminAuditRepository audit;
     @MockBean AccountEmailJobRepository jobs;
     @MockBean JwtService jwt;
@@ -38,10 +40,10 @@ class AdminAccessControllerTest {
         mvc.perform(get("/admin/overview")).andExpect(status().isUnauthorized());
         verifyNoInteractions(operations);
     }
-    @ParameterizedTest @ValueSource(strings={"/admin/users", "/admin/users/statistics", "/admin/overview", "/admin/services", "/admin/audit", "/admin/mail-jobs"})
+    @ParameterizedTest @ValueSource(strings={"/admin/users", "/admin/users/statistics", "/admin/overview", "/admin/services", "/admin/audit", "/admin/mail-jobs", "/admin/ai", "/admin/ai/knowledge"})
     @WithMockUser(roles="USER") void regularUserCannotReadAnyAdministrationData(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isForbidden());
-        verifyNoInteractions(users, operations, services, audit, jobs);
+        verifyNoInteractions(users, operations, services, audit, jobs, ai);
     }
     @Test @WithMockUser(roles="USER") void regularUserCannotSuspendOrRetryMail() throws Exception {
         mvc.perform(put("/admin/users/2/status").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"reason\":\"test\"}"))
@@ -58,5 +60,41 @@ class AdminAccessControllerTest {
         mvc.perform(put("/admin/users/2/status").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(users);
+    }
+
+    @Test void anonymousCannotAccessAiOrKnowledge() throws Exception {
+        mvc.perform(get("/admin/ai")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/admin/ai/knowledge").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"test\",\"metadata\":{}}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(ai);
+    }
+
+    @Test @WithMockUser(roles="USER") void regularUserCannotMutateKnowledgeOrRunInference() throws Exception {
+        mvc.perform(post("/admin/ai/test").contentType(MediaType.APPLICATION_JSON).content("{\"prompt\":\"test\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/ai/knowledge").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"test\",\"metadata\":{}}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/admin/ai/knowledge/1").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"test\",\"metadata\":{},\"version\":\"" + "a".repeat(64) + "\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/admin/ai/knowledge/1").param("version", "a".repeat(64))).andExpect(status().isForbidden());
+        verifyNoInteractions(ai);
+    }
+
+    @Test @WithMockUser(roles="ADMIN") void invalidAiRequestsAreRejectedBeforeCallingUpstream() throws Exception {
+        mvc.perform(post("/admin/ai/test").contentType(MediaType.APPLICATION_JSON).content("{\"prompt\":\"  \"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/admin/ai/knowledge").param("size", "49")).andExpect(status().isBadRequest());
+        mvc.perform(put("/admin/ai/knowledge/1").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"test\",\"metadata\":{}}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/admin/ai/knowledge/1").param("version", "invalid")).andExpect(status().isBadRequest());
+        verifyNoInteractions(ai);
+    }
+
+    @Test @WithMockUser(roles="ADMIN") void administratorCanCreateAndReadKnowledge() throws Exception {
+        when(ai.createDocument("test", java.util.Map.of())).thenReturn(new AdminAiService.KnowledgeDocument(1, "test", java.util.Map.of(), "a".repeat(64)));
+        mvc.perform(post("/admin/ai/knowledge").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"test\",\"metadata\":{}}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.result.id").value(1));
+        mvc.perform(get("/admin/ai/knowledge")).andExpect(status().isOk());
+        verify(ai).knowledge(0, 12, "");
     }
 }

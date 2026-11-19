@@ -12,6 +12,10 @@ không khôi phục câu đã xoá và không thay dữ liệu ở database đã
 
 Người dùng có thể lưu câu hỏi, đọc lại, sửa ghi chú và mức độ ghi nhớ, hoặc bỏ lưu.
 Ba trạng thái là `TO_REVIEW`, `REVIEWING`, `MASTERED`. Ghi chú tối đa 4000 ký tự.
+Trong giao diện, bấm **Lưu câu hỏi** để mở **Ôn tập & ghi chú**. Ba trạng thái
+**Muốn ôn tập**, **Đang ôn tập**, **Đã nắm vững** hiển thị thành các lựa chọn
+radio; chỉ chọn một trạng thái rồi bấm **Lưu thay đổi**. Với câu đã lưu, bấm
+**Ôn tập & ghi chú** để mở lại. Các mục tiến độ ở sidebar dùng để lọc câu đã lưu.
 Lưu cùng câu nhiều lần không tạo bản trùng. Giao diện gửi version khi sửa để phát
 hiện xung đột giữa các tab; lỗi mạng giữ nguyên nội dung đang soạn.
 

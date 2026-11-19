@@ -67,8 +67,41 @@ class AdminAccountPersistenceTest {
     private User user(String name, Role role) { return users.save(User.builder().username(name).email(name+"@example.test").role(role).password(passwords.encode("AdminPassword123!")).build()); }
     private void as(User user) { SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user.getEmail(), "", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))); }
 
+    @Test void listsAndPaginatesAccountsWithoutOptionalFilters() {
+        for (String keyword : new String[]{null, "", "   "}) {
+            var page = admin.getUsers(keyword, null, null, 0, 2);
+            assertEquals(3, page.getTotalElements()); assertEquals(2, page.getTotalPages());
+            assertEquals(List.of(candidate.getId(), second.getId()), page.getContent().stream().map(row -> row.getId()).toList());
+        }
+        var next = admin.getUsers(null, "", null, 1, 2);
+        assertEquals(3, next.getTotalElements());
+        assertEquals(List.of(first.getId()), next.getContent().stream().map(row -> row.getId()).toList());
+        assertTrue(admin.getUsers(null, null, null, 2, 2).isEmpty());
+    }
+
+    @Test void searchesUsernamesAndEmailsIgnoringCaseAndOuterWhitespace() {
+        for (String keyword : new String[]{" cAnDiDaTe ", " CANDIDATE@EXAMPLE.TEST ", "DIDAT"}) {
+            var page = admin.getUsers(keyword, null, null, 0, 12);
+            assertEquals(1, page.getTotalElements()); assertEquals(candidate.getId(), page.getContent().getFirst().getId());
+        }
+        assertEquals(3, admin.getUsers("@EXAMPLE.TEST", null, null, 0, 12).getTotalElements());
+        assertTrue(admin.getUsers("no_matching_account", null, null, 0, 12).isEmpty());
+    }
+
+    @Test void combinesOptionalKeywordRoleAndEnabledFiltersWithoutNullTypeErrors() {
+        candidate.setEnabled(false); users.save(candidate);
+        assertEquals(2, admin.getUsers(null, "admin", null, 0, 12).getTotalElements());
+        assertEquals(2, admin.getUsers(null, null, true, 0, 12).getTotalElements());
+        var disabled = admin.getUsers(null, "USER", false, 0, 12);
+        assertEquals(1, disabled.getTotalElements()); assertEquals(candidate.getId(), disabled.getContent().getFirst().getId());
+        assertFalse(disabled.getContent().getFirst().isEnabled());
+        assertEquals(1, admin.getUsers(" CANDIDATE ", "USER", false, 0, 12).getTotalElements());
+        assertTrue(admin.getUsers("candidate", "ADMIN", null, 0, 12).isEmpty());
+        assertTrue(admin.getUsers(null, "USER", true, 0, 12).isEmpty());
+    }
+
     @Test void suspensionRevokesJwtRefreshAndRecoveryWithoutDeletingHistoryAndReactivationDoesNotReviveOldTokens() {
-        var session = auth.login(LoginRequest.builder().email(candidate.getEmail()).password("AdminPassword123!").build());
+        var session = auth.login(LoginRequest.builder().identifier(candidate.getEmail()).password("AdminPassword123!").build());
         var saved = cvs.save(CvEvaluation.builder().userId(candidate.getId()).fileName("cv.pdf").fileContent(new byte[]{1,2,3}).build());
         admin.setEnabled(candidate.getId(), false, "Abusive activity", first.getEmail(), "AdminPassword123!", null);
         var disabled = users.findById(candidate.getId()).orElseThrow();
@@ -76,11 +109,11 @@ class AdminAccountPersistenceTest {
         assertFalse(jwt.isTokenValid(session.getAccessToken(), new AccountPrincipal(disabled)));
         assertTrue(tokens.findAll().stream().noneMatch(token -> session.getRefreshToken().equals(token.getToken())));
         assertTrue(cvs.findByIdAndUserId(saved.getId(), candidate.getId()).isPresent());
-        assertThrows(AppException.class, () -> auth.login(LoginRequest.builder().email(candidate.getEmail()).password("AdminPassword123!").build()));
+        assertThrows(AppException.class, () -> auth.login(LoginRequest.builder().identifier(candidate.getEmail()).password("AdminPassword123!").build()));
         admin.setEnabled(candidate.getId(), true, null, first.getEmail(), "AdminPassword123!", null);
         var active = users.findById(candidate.getId()).orElseThrow();
         assertFalse(jwt.isTokenValid(session.getAccessToken(), new AccountPrincipal(active)));
-        assertNotNull(auth.login(LoginRequest.builder().email(candidate.getEmail()).password("AdminPassword123!").build()).getAccessToken());
+        assertNotNull(auth.login(LoginRequest.builder().identifier(candidate.getEmail()).password("AdminPassword123!").build()).getAccessToken());
         assertEquals(2, audit.count());
         assertTrue(audit.findAll().stream().noneMatch(event -> event.getAfterState().contains("AdminPassword")));
     }

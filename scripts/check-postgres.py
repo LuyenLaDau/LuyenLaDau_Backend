@@ -30,7 +30,8 @@ try:
         maven = shutil.which('mvn.cmd') or shutil.which('mvn')
         if not maven:
             raise RuntimeError('Maven is required on PATH')
-        result = run([maven, '-B', 'test', '-Dtest=ProductionMigrationTest,AdminPostgresPersistenceTest',
+        result = run([maven, '-B', 'test',
+                      '-Dtest=ProductionMigrationTest,AdminPostgresPersistenceTest,AccountPostgresPersistenceTest,SchemaFixRunnerPostgresTest,UsernameUniquenessPostgresTest',
                       '-Dadmin.pg.url=jdbc:postgresql://127.0.0.1:' + port + '/review',
                       '-Dadmin.pg.password=' + password], cwd=work)
         reports = repository / 'target/postgres-reports'

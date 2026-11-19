@@ -145,7 +145,7 @@ class MessagingInfrastructureIT {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(0, jobs.count()));
         accounts.verifyEmail(new com.luyenladau.common.dto.request.auth.AccountRequests.EmailOtp(registration.email(), code));
         var saved = users.findById(pending.getId()).orElseThrow(); assertTrue(saved.isEmailVerified()); assertFalse(saved.isRegistrationPending());
-        assertNotNull(auth.login(com.luyenladau.common.dto.request.auth.LoginRequest.builder().email(registration.email()).password("Password123!").build()).getAccessToken());
+        assertNotNull(auth.login(com.luyenladau.common.dto.request.auth.LoginRequest.builder().identifier(registration.email()).password("Password123!").build()).getAccessToken());
     }
     @Test void redisLimitIsSharedBetweenIndependentConnectionsAndExpires() {
         String identity = UUID.randomUUID().toString(); Duration window = Duration.ofSeconds(2);

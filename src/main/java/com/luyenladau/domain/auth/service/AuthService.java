@@ -37,8 +37,9 @@ public class AuthService {
         var existing = resolveEmail(email);
         if (existing.isPresent()) throw new AppException(existing.get().getPassword() == null
                 ? ErrorCode.EMAIL_REGISTERED_WITH_GOOGLE : ErrorCode.EMAIL_ALREADY_EXISTS);
-        if (userRepository.existsByUsernameIgnoreCase(request.getUsername())) throw new AppException(ErrorCode.USERNAME_ALREADY_EXISTS);
-        User user = userRepository.save(User.builder().username(request.getUsername()).email(email)
+        String username = request.getUsername().trim();
+        if (userRepository.existsByUsernameIgnoreCase(username)) throw new AppException(ErrorCode.USERNAME_ALREADY_EXISTS);
+        User user = userRepository.save(User.builder().username(username).email(email)
                 .password(passwordEncoder.encode(request.getPassword())).role(Role.USER).authProvider(AuthProvider.LOCAL).registrationPending(true).build());
         events.publishEvent(new Registered(user.getId()));
         return new RegistrationResponse(user.getEmail(), true);
@@ -46,11 +47,15 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        User found = resolveEmail(normalizeEmail(request.getEmail()))
+        String identifier = request.getIdentifier().trim();
+        User found = (identifier.contains("@") ? resolveEmail(normalizeEmail(identifier))
+                : unambiguous(userRepository.findAllByUsernameIgnoreCase(identifier)))
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
         User user = locked(found.getId());
         if (user.getPassword() == null) throw new AppException(ErrorCode.ACCOUNT_GOOGLE_ONLY);
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        if (!user.isEnabled()) throw new AppException(ErrorCode.ACCOUNT_DISABLED);
+        if (user.isRegistrationPending()) throw new EmailVerificationRequiredException(user.getEmail());
         user.setLastLoginAt(java.time.Instant.now());
         return issueSession(user);
     }

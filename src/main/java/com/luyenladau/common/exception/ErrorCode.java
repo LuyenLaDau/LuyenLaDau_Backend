@@ -14,7 +14,7 @@ public enum ErrorCode {
     UNAUTHORIZED(1001, "User unauthorized", HttpStatus.UNAUTHORIZED),
     USER_ALREADY_EXISTS(1002, "User already exists", HttpStatus.CONFLICT),
     USER_NOT_FOUND(1003, "User not found", HttpStatus.NOT_FOUND),
-    INVALID_CREDENTIALS(1004, "Invalid email or password", HttpStatus.UNAUTHORIZED),
+    INVALID_CREDENTIALS(1004, "Email, tên đăng nhập hoặc mật khẩu không đúng.", HttpStatus.UNAUTHORIZED),
     INVALID_TOKEN(1005, "Invalid or expired token", HttpStatus.UNAUTHORIZED),
     REFRESH_TOKEN_EXPIRED(1006, "Refresh token has expired", HttpStatus.UNAUTHORIZED),
     REFRESH_TOKEN_NOT_FOUND(1007, "Refresh token not found", HttpStatus.UNAUTHORIZED),
@@ -62,6 +62,10 @@ public enum ErrorCode {
     CONTENT_NOT_PUBLISHED(1207, "Nội dung chưa được xuất bản hoặc đã được lưu trữ.", HttpStatus.CONFLICT),
     CONTENT_DUPLICATE(1208, "Nội dung câu hỏi bị trùng. Hãy kiểm tra trước khi nhập.", HttpStatus.CONFLICT),
     STALE_CONTENT(1209, "Nội dung đã được người khác thay đổi. Hãy tải lại trước khi lưu.", HttpStatus.CONFLICT),
+    ADMIN_AI_UNAVAILABLE(1210, "Chưa chạy thử AI được. Vui lòng kiểm tra dịch vụ AI và thử lại.", HttpStatus.SERVICE_UNAVAILABLE),
+    ADMIN_AI_BUSY(1211, "Một lượt chạy thử AI đang được xử lý. Vui lòng chờ rồi thử lại.", HttpStatus.TOO_MANY_REQUESTS),
+    KNOWLEDGE_UNAVAILABLE(1212, "Chưa xử lý được kho tri thức AI. Vui lòng kiểm tra dịch vụ AI, embedding và cơ sở dữ liệu rồi thử lại.", HttpStatus.SERVICE_UNAVAILABLE),
+    KNOWLEDGE_DOCUMENT_NOT_FOUND(1213, "Tài liệu tri thức không còn tồn tại. Vui lòng tải lại danh sách.", HttpStatus.NOT_FOUND),
 
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),
