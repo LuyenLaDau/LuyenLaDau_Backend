@@ -22,6 +22,19 @@ class AdminProblemValidationTest {
         }
     }
 
+    @Test void creationNeedsNoManualCodeAndJsonCannotOverrideGeneratedMetadata() throws Exception {
+        var request = validRequest();
+        request.setCode(null);
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(request)).isEmpty();
+        }
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var decoded = mapper.readValue("{\"code\":\"chosen\",\"acceptedRate\":\"100%\",\"timeLimitDisplay\":\"9 days\"}", UpdateProblemRequest.class);
+        assertThat(decoded.getCode()).isNull();
+        assertThat(decoded.getAcceptedRate()).isNull();
+        assertThat(decoded.getTimeLimitDisplay()).isNull();
+    }
+
     @Test void rejectsMissingLanguagesAndTests() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var request = validRequest();
@@ -49,7 +62,7 @@ class AdminProblemValidationTest {
             assertThat(factory.getValidator().validate(UpdateProblemRequest.builder().build())).isEmpty();
             var request = UpdateProblemRequest.builder().code(" ").title("").category("\t")
                     .description("\n").languages(Map.of()).testCases(List.of()).build();
-            assertThat(factory.getValidator().validate(request)).hasSize(6);
+            assertThat(factory.getValidator().validate(request)).hasSize(5);
         }
     }
 

@@ -28,42 +28,41 @@ import java.util.Map;
 public class UpdateProblemRequest {
     @jakarta.validation.constraints.PositiveOrZero private Long version;
 
-    @Size(max = 10, message = "Code must be at most 10 characters")
-    @Pattern(regexp = "(?s).*\\S.*", message = "Code must not be blank")
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String code;
 
-    @Size(max = 200, message = "Title must be at most 200 characters")
-    @Pattern(regexp = "(?s).*\\S.*", message = "Title must not be blank")
+    @Size(max = 200, message = "Tiêu đề tối đa 200 ký tự.")
+    @Pattern(regexp = "(?s).*\\S.*", message = "Vui lòng nhập tiêu đề bài tập.")
     private String title;
 
-    @Pattern(regexp = "^(EASY|MEDIUM|HARD)$", message = "Difficulty must be EASY, MEDIUM, or HARD")
+    @Pattern(regexp = "^(EASY|MEDIUM|HARD)$", message = "Độ khó không hợp lệ.")
     private String difficulty;
 
-    @Size(max = 100, message = "Category must be at most 100 characters")
-    @Pattern(regexp = "(?s).*\\S.*", message = "Category must not be blank")
+    @Size(max = 100, message = "Danh mục tối đa 100 ký tự.")
+    @Pattern(regexp = "(?s).*\\S.*", message = "Vui lòng nhập danh mục.")
     private String category;
 
-    @Pattern(regexp = "(?s).*\\S.*", message = "Description must not be blank")
+    @Pattern(regexp = "(?s).*\\S.*", message = "Vui lòng nhập mô tả bài tập.")
     private String description;
 
     private List<CreateProblemRequest.ExampleItem> examples;
 
     private List<String> constraints;
 
-    @Min(value = 1, message = "Time limit must be at least 1 second")
-    @Max(value = 60, message = "Time limit must be at most 60 seconds")
+    @Min(value = 1, message = "Giới hạn thực thi tối thiểu 1 giây.")
+    @Max(value = 60, message = "Giới hạn thực thi tối đa 60 giây.")
     private Integer timeLimitSeconds;
 
-    @Size(min = 1, message = "At least one programming language is required")
-    private Map<@Pattern(regexp = "^(python|java|cpp|javascript|go)$", message = "Unsupported language key") String,
+    @Size(min = 1, message = "Cần cấu hình ít nhất một ngôn ngữ lập trình.")
+    private Map<@Pattern(regexp = "^(python|java|cpp|javascript|go)$", message = "Ngôn ngữ không được hỗ trợ.") String,
             @NotNull @Valid LanguageItem> languages;
 
     @Valid
-    @Size(min = 1, message = "At least one test case is required")
+    @Size(min = 1, message = "Cần ít nhất một ca kiểm thử.")
     private List<@NotNull TestCaseItem> testCases;
 
-    @Size(max = 20)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String acceptedRate;
-    @Size(max = 20)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String timeLimitDisplay;
 }

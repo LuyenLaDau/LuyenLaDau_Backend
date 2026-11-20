@@ -60,8 +60,10 @@ public class ProblemController {
      * GET /api/problems/{id} — Get problem detail with visible test cases.
      */
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<ProblemResponse>> getProblem(@PathVariable Long id) {
-        ProblemResponse problem = problemService.getProblemDetail(id);
+    public ResponseEntity<ApiResponse<ProblemResponse>> getProblem(@PathVariable Long id, Authentication authentication) {
+        Long viewerId = authentication == null || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken
+                ? null : extractUserId(authentication);
+        ProblemResponse problem = problemService.getProblemDetail(id, viewerId);
 
         return ResponseEntity.ok(
                 ApiResponse.<ProblemResponse>builder()

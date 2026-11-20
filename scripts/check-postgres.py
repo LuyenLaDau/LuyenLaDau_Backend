@@ -31,7 +31,7 @@ try:
         if not maven:
             raise RuntimeError('Maven is required on PATH')
         result = run([maven, '-B', 'test',
-                      '-Dtest=ProductionMigrationTest,AdminPostgresPersistenceTest,AccountPostgresPersistenceTest,SchemaFixRunnerPostgresTest,UsernameUniquenessPostgresTest',
+                      '-Dtest=ProductionMigrationTest,AdminPostgresPersistenceTest,AccountPostgresPersistenceTest,SchemaFixRunnerPostgresTest,UsernameUniquenessPostgresTest,SingleAdministratorPostgresTest,AdminAnalyticsPostgresTest,AiPolicyMigrationPostgresTest,ProblemCatalogPostgresTest',
                       '-Dadmin.pg.url=jdbc:postgresql://127.0.0.1:' + port + '/review',
                       '-Dadmin.pg.password=' + password], cwd=work)
         reports = repository / 'target/postgres-reports'

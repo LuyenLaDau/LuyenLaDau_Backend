@@ -33,7 +33,7 @@ public class AdminOperationsService {
             long problems, long questions, long mailPending, long mailFailed, boolean mailConfigured) {}
     @Transactional(readOnly = true)
     public Overview overview() { return new Overview(userAdministration.statistics(), evaluations.count(), interviews.count(), submissions.count(),
-            problems.count(), questions.count(), mailJobs.countByFailed(false), mailJobs.countByFailed(true), mail.ready()); }
+            problems.countByDeletedAtIsNull(), questions.count(), mailJobs.countByFailed(false), mailJobs.countByFailed(true), mail.ready()); }
 
     @Transactional
     public void retryMail(Long id, String password, String googleToken) {

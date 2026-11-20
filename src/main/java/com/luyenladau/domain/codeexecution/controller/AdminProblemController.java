@@ -89,7 +89,7 @@ public class AdminProblemController {
         AdminProblemResponse created = adminProblemService.createProblem(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 ApiResponse.<AdminProblemResponse>builder()
-                        .message("Problem created successfully")
+                        .message("Đã tạo bài tập.")
                         .result(created)
                         .build()
         );
@@ -107,7 +107,7 @@ public class AdminProblemController {
         AdminProblemResponse updated = adminProblemService.updateProblem(id, request);
         return ResponseEntity.ok(
                 ApiResponse.<AdminProblemResponse>builder()
-                        .message("Problem updated successfully")
+                        .message("Đã cập nhật bài tập.")
                         .result(updated)
                         .build()
         );
@@ -115,14 +115,14 @@ public class AdminProblemController {
 
     /**
      * DELETE /admin/problems/{id}
-     * Delete a problem and its related submissions.
+     * Delete an exercise from the catalog, retaining historical submissions.
      */
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteProblem(@PathVariable Long id) {
         adminProblemService.deleteProblem(id);
         return ResponseEntity.ok(
                 ApiResponse.<Void>builder()
-                        .message("Problem archived; submission history retained")
+                        .message("Đã xóa bài tập và giữ nguyên lịch sử bài làm.")
                         .build()
         );
     }

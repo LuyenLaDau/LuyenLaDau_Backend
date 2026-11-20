@@ -39,6 +39,7 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     }
     long countByEnabled(boolean enabled);
     long countByRoleAndEnabled(Role role, boolean enabled);
+    boolean existsByRole(Role role);
     long countByEmailVerified(boolean emailVerified);
     long countByRegistrationPending(boolean pending);
     Optional<User> findByUsername(String username);

@@ -16,15 +16,20 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
 
     Optional<Problem> findByCode(String code);
 
+    long countByDeletedAtIsNull();
+
+    @Query(value = "SELECT nextval('problem_code_seq')", nativeQuery = true)
+    long nextCodeNumber();
+
     Page<Problem> findByDifficulty(Difficulty difficulty, Pageable pageable);
 
     Page<Problem> findByCategory(String category, Pageable pageable);
 
-    @Query(value = "SELECT * FROM problems p WHERE " +
+    @Query(value = "SELECT * FROM problems p WHERE p.deleted_at IS NULL AND " +
            "(CAST(:difficulty AS text) IS NULL OR p.difficulty = CAST(:difficulty AS text)) AND " +
            "(CAST(:category AS text) IS NULL OR p.category = CAST(:category AS text)) AND " +
            "(CAST(:search AS text) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:search AS text), '%')))",
-           countQuery = "SELECT COUNT(*) FROM problems p WHERE " +
+           countQuery = "SELECT COUNT(*) FROM problems p WHERE p.deleted_at IS NULL AND " +
            "(CAST(:difficulty AS text) IS NULL OR p.difficulty = CAST(:difficulty AS text)) AND " +
            "(CAST(:category AS text) IS NULL OR p.category = CAST(:category AS text)) AND " +
            "(CAST(:search AS text) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:search AS text), '%')))",
@@ -36,11 +41,11 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             Pageable pageable
     );
 
-    @Query(value = "SELECT * FROM problems p WHERE p.status = 'PUBLISHED' AND " +
+    @Query(value = "SELECT * FROM problems p WHERE p.deleted_at IS NULL AND p.status = 'PUBLISHED' AND " +
            "(CAST(:difficulty AS text) IS NULL OR p.difficulty = CAST(:difficulty AS text)) AND " +
            "(CAST(:category AS text) IS NULL OR p.category = CAST(:category AS text)) AND " +
            "(CAST(:search AS text) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:search AS text), '%')))",
-           countQuery = "SELECT COUNT(*) FROM problems p WHERE p.status = 'PUBLISHED' AND " +
+           countQuery = "SELECT COUNT(*) FROM problems p WHERE p.deleted_at IS NULL AND p.status = 'PUBLISHED' AND " +
            "(CAST(:difficulty AS text) IS NULL OR p.difficulty = CAST(:difficulty AS text)) AND " +
            "(CAST(:category AS text) IS NULL OR p.category = CAST(:category AS text)) AND " +
            "(CAST(:search AS text) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:search AS text), '%')))",

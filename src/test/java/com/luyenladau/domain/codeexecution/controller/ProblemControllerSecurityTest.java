@@ -66,6 +66,18 @@ class ProblemControllerSecurityTest {
         verifyNoInteractions(problems);
     }
 
+    @Test void anonymousDetailDoesNotReceiveHistoricalOwnerAccess() throws Exception {
+        mvc.perform(get("/api/problems/1")).andExpect(status().isOk());
+        verify(problems).getProblemDetail(1L,null);
+    }
+
+    @Test @WithMockUser(username="owner@example.test")
+    void historicalDetailUsesAuthenticatedOwnerInsteadOfQueryIdentity() throws Exception {
+        when(users.findByEmail("owner@example.test")).thenReturn(Optional.of(User.builder().id(10L).build()));
+        mvc.perform(get("/api/problems/1").param("userId","20")).andExpect(status().isOk());
+        verify(problems).getProblemDetail(1L,10L);
+    }
+
     @Test @WithMockUser(username = "owner@example.test")
     void blankSourceIsRejectedBeforeExecution() throws Exception {
         mvc.perform(post("/api/problems/1/submit").contentType(MediaType.APPLICATION_JSON)

@@ -23,7 +23,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
     @Value("${app.bootstrap-admin.password-file:}") private String passwordFile;
     @Override @Transactional
     public void run(ApplicationArguments args) throws Exception {
-        if (users.countByRoleAndEnabled(Role.ADMIN, true) > 0) return;
+        if (users.existsByRole(Role.ADMIN)) return;
         String address = email.trim().toLowerCase(java.util.Locale.ROOT);
         if (!address.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+") || passwordFile.isBlank()) throw new IllegalStateException("Configure bootstrap admin email and password file");
         var path = Path.of(passwordFile);

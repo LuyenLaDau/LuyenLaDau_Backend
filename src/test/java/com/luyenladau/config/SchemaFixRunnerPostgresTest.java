@@ -21,9 +21,11 @@ class SchemaFixRunnerPostgresTest {
             }
             String schema = "startup_fixture_" + UUID.randomUUID().toString().replace("-", "");
             sql.execute("create schema " + schema); connection.setSchema(schema);
-            sql.execute("create table users (id bigint primary key, username varchar(50), password varchar(255) not null, auth_provider varchar(255) not null constraint users_auth_provider_check check (auth_provider in ('LOCAL','GOOGLE')))");
+            sql.execute("create table users (id bigint primary key, username varchar(50), password varchar(255) not null, auth_provider varchar(255) not null constraint users_auth_provider_check check (auth_provider in ('LOCAL','GOOGLE')), role varchar(20) not null default 'USER')");
             sql.execute("create table interview_sessions (id uuid primary key, user_id uuid not null)");
-            sql.execute("insert into users values (1,'google_owner','legacy-placeholder','GOOGLE')");
+            sql.execute("create table problems(code varchar(10), status varchar(20))");
+            sql.execute("insert into problems values('BT000010','DRAFT')");
+            sql.execute("insert into users(id,username,password,auth_provider) values (1,'google_owner','legacy-placeholder','GOOGLE')");
             assertThrows(SQLException.class, () -> sql.execute("update users set auth_provider='BOTH' where id=1"));
             var dataSource = new SingleConnectionDataSource(connection, true);
             var template = new JdbcTemplate(dataSource);
@@ -31,6 +33,9 @@ class SchemaFixRunnerPostgresTest {
             var runner = new SchemaFixRunner(template);
             for (int attempt = 0; attempt < 2; attempt++) {
                 transactions.executeWithoutResult(status -> runner.run(new DefaultApplicationArguments()));
+                try (var rows = sql.executeQuery("select nextval('problem_code_seq')")) {
+                    assertTrue(rows.next()); assertEquals(11 + attempt, rows.getLong(1));
+                }
             }
             assertDoesNotThrow(() -> sql.execute("update users set auth_provider='BOTH',password=null where id=1"));
             try (var rows = sql.executeQuery("select username,auth_provider,password from users where id=1")) {
@@ -38,6 +43,8 @@ class SchemaFixRunnerPostgresTest {
                 assertEquals("BOTH", rows.getString(2)); assertNull(rows.getString(3));
             }
             assertThrows(SQLException.class, () -> sql.execute("update users set auth_provider='UNKNOWN' where id=1"));
+            sql.execute("update users set role='ADMIN' where id=1");
+            assertThrows(SQLException.class, () -> sql.execute("insert into users(id,username,auth_provider,role) values (2,'second_admin','LOCAL','ADMIN')"));
         }
     }
 }

@@ -60,7 +60,7 @@ class AdminAccountPersistenceTest {
     User first, second, candidate;
     @BeforeEach void setup() {
         audit.deleteAll(); questions.deleteAll(); cvs.deleteAll(); jobs.deleteAll(); tokens.deleteAll(); users.deleteAll();
-        first = user("first", Role.ADMIN); second = user("second", Role.ADMIN); candidate = user("candidate", Role.USER);
+        first = user("first", Role.ADMIN); second = user("second", Role.USER); candidate = user("candidate", Role.USER);
         as(first);
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -90,14 +90,14 @@ class AdminAccountPersistenceTest {
 
     @Test void combinesOptionalKeywordRoleAndEnabledFiltersWithoutNullTypeErrors() {
         candidate.setEnabled(false); users.save(candidate);
-        assertEquals(2, admin.getUsers(null, "admin", null, 0, 12).getTotalElements());
+        assertEquals(1, admin.getUsers(null, "admin", null, 0, 12).getTotalElements());
         assertEquals(2, admin.getUsers(null, null, true, 0, 12).getTotalElements());
         var disabled = admin.getUsers(null, "USER", false, 0, 12);
         assertEquals(1, disabled.getTotalElements()); assertEquals(candidate.getId(), disabled.getContent().getFirst().getId());
         assertFalse(disabled.getContent().getFirst().isEnabled());
         assertEquals(1, admin.getUsers(" CANDIDATE ", "USER", false, 0, 12).getTotalElements());
         assertTrue(admin.getUsers("candidate", "ADMIN", null, 0, 12).isEmpty());
-        assertTrue(admin.getUsers(null, "USER", true, 0, 12).isEmpty());
+        assertEquals(1, admin.getUsers(null, "USER", true, 0, 12).getTotalElements());
     }
 
     @Test void suspensionRevokesJwtRefreshAndRecoveryWithoutDeletingHistoryAndReactivationDoesNotReviveOldTokens() {
@@ -117,25 +117,25 @@ class AdminAccountPersistenceTest {
         assertEquals(2, audit.count());
         assertTrue(audit.findAll().stream().noneMatch(event -> event.getAfterState().contains("AdminPassword")));
     }
-    @Test void selfMutationAndUnconfirmedRoleChangesAreRejectedWithoutAuditOrMutation() {
-        assertThrows(AppException.class, () -> admin.updateUserRole(first.getId(), "USER", first.getEmail(), "AdminPassword123!", null));
+    @Test void selfMutationAndUnconfirmedSuspensionsAreRejectedWithoutAuditOrMutation() {
         assertThrows(AppException.class, () -> admin.setEnabled(first.getId(), false, "reason", first.getEmail(), "AdminPassword123!", null));
-        assertThrows(AppException.class, () -> admin.updateUserRole(candidate.getId(), "ADMIN", first.getEmail(), null, null));
+        assertThrows(AppException.class, () -> admin.setEnabled(candidate.getId(), false, "reason", first.getEmail(), null, null));
         assertEquals(Role.USER, users.findById(candidate.getId()).orElseThrow().getRole()); assertEquals(0, audit.count());
         assertThrows(AppException.class, () -> admin.getUsers("", "unknown", -1, 100000));
     }
-    @Test void concurrentCrossDemotionsKeepAnActiveAdministratorAndRecheckTheActorAfterLocking() throws Exception {
+    @Test void concurrentSuspensionsRevokeOnceAndKeepTheSingleAdministrator() throws Exception {
         var executor = Executors.newFixedThreadPool(2); var start = new CyclicBarrier(2);
         try {
-            java.util.function.BiFunction<User, User, Callable<Boolean>> operation = (actor, target) -> () -> {
-                as(actor); start.await(5, TimeUnit.SECONDS);
-                try { admin.updateUserRole(target.getId(), "USER", actor.getEmail(), "AdminPassword123!", null); return true; }
-                catch (AppException denied) { return false; }
+            Callable<Boolean> operation = () -> {
+                as(first); start.await(5, TimeUnit.SECONDS);
+                try { admin.setEnabled(candidate.getId(), false, "reason", first.getEmail(), "AdminPassword123!", null); return true; }
                 finally { SecurityContextHolder.clearContext(); }
             };
-            var a = executor.submit(operation.apply(first, second)); var b = executor.submit(operation.apply(second, first));
+            var a = executor.submit(operation); var b = executor.submit(operation);
             int succeeded = (a.get(15, TimeUnit.SECONDS) ? 1 : 0) + (b.get(15, TimeUnit.SECONDS) ? 1 : 0);
-            assertEquals(1, succeeded); assertEquals(1, users.countByRoleAndEnabled(Role.ADMIN, true)); assertEquals(1, audit.count());
+            assertEquals(2, succeeded); assertEquals(1, users.countByRoleAndEnabled(Role.ADMIN, true)); assertEquals(1, audit.count());
+            var suspended = users.findById(candidate.getId()).orElseThrow();
+            assertFalse(suspended.isEnabled()); assertEquals(1, suspended.getSessionVersion());
         } finally { executor.shutdownNow(); }
     }
 

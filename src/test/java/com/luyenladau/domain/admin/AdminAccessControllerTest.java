@@ -5,6 +5,7 @@ import com.luyenladau.domain.auth.controller.AdminUserController;
 import com.luyenladau.domain.auth.service.*;
 import com.luyenladau.domain.admin.controller.AdminOperationsController;
 import com.luyenladau.domain.admin.controller.AdminAiController;
+import com.luyenladau.domain.admin.controller.AdminAnalyticsController;
 import com.luyenladau.domain.admin.service.*;
 import com.luyenladau.domain.admin.repository.AdminAuditRepository;
 import com.luyenladau.domain.auth.repository.AccountEmailJobRepository;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(value={AdminUserController.class, AdminOperationsController.class, AdminAiController.class}, properties={"debug=false", "logging.level.root=WARN"})
+@WebMvcTest(value={AdminUserController.class, AdminOperationsController.class, AdminAiController.class, AdminAnalyticsController.class}, properties={"debug=false", "logging.level.root=WARN"})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
 class AdminAccessControllerTest {
     @Autowired MockMvc mvc;
@@ -30,6 +31,7 @@ class AdminAccessControllerTest {
     @MockBean AdminOperationsService operations;
     @MockBean AdminServicesService services;
     @MockBean AdminAiService ai;
+    @MockBean AdminAnalyticsService analytics;
     @MockBean AdminAuditRepository audit;
     @MockBean AccountEmailJobRepository jobs;
     @MockBean JwtService jwt;
@@ -40,10 +42,10 @@ class AdminAccessControllerTest {
         mvc.perform(get("/admin/overview")).andExpect(status().isUnauthorized());
         verifyNoInteractions(operations);
     }
-    @ParameterizedTest @ValueSource(strings={"/admin/users", "/admin/users/statistics", "/admin/overview", "/admin/services", "/admin/audit", "/admin/mail-jobs", "/admin/ai", "/admin/ai/knowledge"})
+    @ParameterizedTest @ValueSource(strings={"/admin/users", "/admin/users/statistics", "/admin/overview", "/admin/services", "/admin/audit", "/admin/mail-jobs", "/admin/ai", "/admin/ai/knowledge", "/admin/analytics"})
     @WithMockUser(roles="USER") void regularUserCannotReadAnyAdministrationData(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isForbidden());
-        verifyNoInteractions(users, operations, services, audit, jobs, ai);
+        verifyNoInteractions(users, operations, services, audit, jobs, ai, analytics);
     }
     @Test @WithMockUser(roles="USER") void regularUserCannotSuspendOrRetryMail() throws Exception {
         mvc.perform(put("/admin/users/2/status").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"reason\":\"test\"}"))
@@ -59,6 +61,14 @@ class AdminAccessControllerTest {
     @Test @WithMockUser(roles="ADMIN") void missingEnabledFlagIsRejectedBeforeMutation() throws Exception {
         mvc.perform(put("/admin/users/2/status").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(users);
+    }
+
+    @ParameterizedTest @ValueSource(strings={"ADMIN", "USER"})
+    @WithMockUser(roles="ADMIN") void roleChangesAreRetiredEvenWithAnAdministratorSession(String requestedRole) throws Exception {
+        mvc.perform(put("/admin/users/2/role").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\":\"" + requestedRole + "\",\"currentPassword\":\"KnownPassword123!\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(1214));
         verifyNoInteractions(users);
     }
 
@@ -96,5 +106,16 @@ class AdminAccessControllerTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.result.id").value(1));
         mvc.perform(get("/admin/ai/knowledge")).andExpect(status().isOk());
         verify(ai).knowledge(0, 12, "");
+    }
+
+    @Test void analyticsRequiresAuthentication() throws Exception {
+        mvc.perform(get("/admin/analytics")).andExpect(status().isUnauthorized()); verifyNoInteractions(analytics);
+    }
+    @Test @WithMockUser(roles="ADMIN") void administratorCanChooseTheAnalyticsRange() throws Exception {
+        mvc.perform(get("/admin/analytics").param("days", "7")).andExpect(status().isOk());
+        verify(analytics).analytics(7);
+        mvc.perform(get("/admin/analytics")).andExpect(status().isOk()); verify(analytics).analytics(30);
+        when(analytics.analytics(14)).thenThrow(new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.INVALID_REQUEST));
+        mvc.perform(get("/admin/analytics").param("days", "14")).andExpect(status().isBadRequest());
     }
 }

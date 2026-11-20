@@ -46,16 +46,16 @@ public enum ErrorCode {
     CODE_TOO_LONG(2003, "Code exceeds maximum allowed length", HttpStatus.BAD_REQUEST),
     RATE_LIMIT_EXCEEDED(2004, "Rate limit exceeded. Please try again later", HttpStatus.TOO_MANY_REQUESTS),
     EXECUTION_FAILED(2005, "Code execution failed unexpectedly", HttpStatus.INTERNAL_SERVER_ERROR),
-    PROBLEM_NOT_FOUND(2006, "Problem not found", HttpStatus.NOT_FOUND),
+    PROBLEM_NOT_FOUND(2006, "Không tìm thấy bài tập.", HttpStatus.NOT_FOUND),
     NO_TEST_CASES(2007, "No test cases found for this problem", HttpStatus.BAD_REQUEST),
-    INVALID_TIME_LIMIT(2008, "Time limit exceeds the configured execution engine range", HttpStatus.BAD_REQUEST),
+    INVALID_TIME_LIMIT(2008, "Giới hạn thực thi vượt quá phạm vi hệ thống cho phép.", HttpStatus.BAD_REQUEST),
 
     // Admin
     CANNOT_DELETE_SELF(1200, "Cannot delete your own account", HttpStatus.BAD_REQUEST),
     CANNOT_CHANGE_OWN_ROLE(1201, "Cannot change your own role", HttpStatus.BAD_REQUEST),
 
-    PROBLEM_CODE_ALREADY_EXISTS(1202, "Problem code already exists", HttpStatus.CONFLICT),
-    INVALID_DIFFICULTY(1203, "Invalid difficulty value", HttpStatus.BAD_REQUEST),
+    PROBLEM_CODE_ALREADY_EXISTS(1202, "Mã bài tập đã tồn tại.", HttpStatus.CONFLICT),
+    INVALID_DIFFICULTY(1203, "Độ khó không hợp lệ.", HttpStatus.BAD_REQUEST),
     ACCOUNT_DISABLED(1204, "Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên.", HttpStatus.FORBIDDEN),
     LAST_ADMIN_REQUIRED(1205, "Hệ thống phải còn ít nhất một quản trị viên đang hoạt động.", HttpStatus.CONFLICT),
     ADMIN_CONFIRMATION_REQUIRED(1206, "Xác nhận bằng mật khẩu hiện tại hoặc tài khoản Google đã liên kết để tiếp tục.", HttpStatus.PRECONDITION_REQUIRED),
@@ -66,6 +66,11 @@ public enum ErrorCode {
     ADMIN_AI_BUSY(1211, "Một lượt chạy thử AI đang được xử lý. Vui lòng chờ rồi thử lại.", HttpStatus.TOO_MANY_REQUESTS),
     KNOWLEDGE_UNAVAILABLE(1212, "Chưa xử lý được kho tri thức AI. Vui lòng kiểm tra dịch vụ AI, embedding và cơ sở dữ liệu rồi thử lại.", HttpStatus.SERVICE_UNAVAILABLE),
     KNOWLEDGE_DOCUMENT_NOT_FOUND(1213, "Tài liệu tri thức không còn tồn tại. Vui lòng tải lại danh sách.", HttpStatus.NOT_FOUND),
+    ROLE_MANAGEMENT_DISABLED(1214, "Hệ thống chỉ có một quản trị viên. Không hỗ trợ gán hoặc thay đổi quyền tài khoản.", HttpStatus.FORBIDDEN),
+    ADMIN_ACCOUNT_PROTECTED(1215, "Không thể khóa hoặc thay đổi trạng thái tài khoản quản trị hệ thống.", HttpStatus.FORBIDDEN),
+    AI_SYSTEM_DISABLED(1216, "AI đang tạm dừng để bảo trì. Bạn vẫn có thể xem lịch sử, ôn câu hỏi và luyện code.", HttpStatus.SERVICE_UNAVAILABLE),
+    USER_AI_DISABLED(1217, "Quyền sử dụng AI của tài khoản đang bị tắt. Vui lòng liên hệ quản trị viên.", HttpStatus.FORBIDDEN),
+    AI_ACCESS_UNAVAILABLE(1218, "Chưa kiểm tra được quyền sử dụng AI. Vui lòng thử lại sau.", HttpStatus.SERVICE_UNAVAILABLE),
 
     // Interview
     INTERVIEW_FEEDBACK_NOT_FOUND(3001, "Interview feedback not found", HttpStatus.NOT_FOUND),
