@@ -35,7 +35,7 @@ class Judge0ExecutionEngineTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 13, 99})
     void unfinishedAndInternalResponsesAreSystemFailures(int status) {
-        server.expect(requestTo("http://localhost:2358/submissions?base64_encoded=true&wait=true"))
+        server.expect(requestTo("http://localhost:2358/submissions?base64_encoded=true&wait=false"))
                 .andRespond(withSuccess("{\"status\":{\"id\":" + status + "}}", MediaType.APPLICATION_JSON));
         var result = engine.execute(SupportedLanguage.PYTHON, "print('ok')", "", 5);
         assertThat(result.isSystemError()).isTrue();
@@ -49,6 +49,36 @@ class Judge0ExecutionEngineTest {
         var result = engine.execute(SupportedLanguage.PYTHON, "pass", "", 5);
         assertThat(result.isSystemError()).isTrue();
         assertThat(result.getErrorMessage()).isEqualTo("Execution service unavailable. Please try again.");
+    }
+
+    @Test
+    void queuesOnTheWorkerAndPollsQueuedAndProcessingJobsWithAuthentication() {
+        config.setAuthToken("test-auth-token");
+        String token = "a56e235d-d338-40d4-a450-e90bd3c60ba3";
+        String poll = "http://localhost:2358/submissions/" + token + "?base64_encoded=true";
+        server.expect(requestTo("http://localhost:2358/submissions?base64_encoded=true&wait=false"))
+                .andExpect(method(HttpMethod.POST)).andExpect(header("X-Auth-Token", "test-auth-token"))
+                .andRespond(withSuccess("{\"token\":\"" + token + "\"}", MediaType.APPLICATION_JSON));
+        for (int status : new int[]{1, 2}) {
+            server.expect(requestTo(poll)).andExpect(method(HttpMethod.GET))
+                    .andExpect(header("X-Auth-Token", "test-auth-token"))
+                    .andRespond(withSuccess("{\"status\":{\"id\":" + status + "}}", MediaType.APPLICATION_JSON));
+        }
+        server.expect(requestTo(poll)).andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Auth-Token", "test-auth-token"))
+                .andRespond(withSuccess("{\"status\":{\"id\":3},\"stdout\":\"b2sK\",\"exit_code\":0}", MediaType.APPLICATION_JSON));
+        var result = engine.execute(SupportedLanguage.PYTHON, "print('ok')", "", 5);
+        assertThat(result.getStatus()).isEqualTo(SubmissionStatus.SUCCESS);
+        assertThat(result.getStdout()).isEqualTo("ok\n");
+        assertThat(result.isSystemError()).isFalse();
+        server.verify();
+    }
+
+    @Test
+    void rejectsMalformedJobTokensWithoutFollowingAnUnexpectedUrl() {
+        server.expect(anything()).andRespond(withSuccess("{\"token\":\"../../other\"}", MediaType.APPLICATION_JSON));
+        assertThat(engine.execute(SupportedLanguage.PYTHON, "pass", "", 5).isSystemError()).isTrue();
+        server.verify();
     }
 
     @Test
