@@ -61,6 +61,8 @@ class AccountHttpSecurityTest {
         verify(auth).refreshToken(argThat(request -> "old-refresh".equals(request.getRefreshToken())));
     }
     @Test void loginAcceptsIdentifierAndLegacyEmailOrUsernamePayloads() throws Exception {
+        when(auth.login(any())).thenAnswer(ignored -> com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .accessToken("access-token").refreshToken("refresh-token").userId(1L).build());
         for (String field : new String[]{"identifier", "email", "username"}) {
             mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"" + field + "\":\"owner\",\"password\":\"Password123!\"}"))

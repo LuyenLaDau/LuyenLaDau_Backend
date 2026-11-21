@@ -23,7 +23,7 @@ class Judge0ExecutionEngineTest {
     @ValueSource(ints = {1, 10, 60})
     void honorsTheProblemTimeLimitInsteadOfClampingToTheDefault(int seconds) {
         server.expect(anything())
-                .andExpect(queryParam("fields", org.hamcrest.Matchers.containsString("exit_code")))
+                .andExpect(queryParam("wait", "false"))
                 .andExpect(jsonPath("$.cpu_time_limit").value(seconds))
                 .andExpect(jsonPath("$.wall_time_limit").value(seconds * 2))
                 .andExpect(jsonPath("$.max_file_size").value(1024))
