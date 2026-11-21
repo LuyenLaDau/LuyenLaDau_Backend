@@ -17,6 +17,8 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Judge0-based execution engine.
@@ -58,8 +60,9 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
             // Send raw JSON string — avoids any message converter serialization issues
             HttpEntity<String> entity = new HttpEntity<>(jsonBody, headers);
 
-            // 4. Call Judge0 API with ?wait=true (synchronous mode)
-            String url = String.format("%s/submissions?base64_encoded=%s&wait=true",
+            // Queue execution on Judge0's worker. wait=true executes inside the
+            // API container and would require that container to be privileged.
+            String url = String.format("%s/submissions?base64_encoded=%s&wait=false",
                     config.getApiUrl(), config.isUseBase64());
 
             log.info("Calling Judge0 API: language={} (id={}), timeout={}s, url={}",
@@ -68,20 +71,35 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
             ResponseEntity<Judge0SubmissionResponse> response = restTemplate.exchange(
                     url, HttpMethod.POST, entity, Judge0SubmissionResponse.class);
 
-            long executionTimeMs = System.currentTimeMillis() - startTime;
-
-            if (response.getBody() == null) {
-                return ExecutionResult.builder()
-                        .status(SubmissionStatus.ERROR)
-                        .systemError(true)
-                        .exitCode(-1)
-                        .executionTimeMs(executionTimeMs)
-                        .errorMessage("Execution service unavailable. Please try again.")
-                        .build();
+            Judge0SubmissionResponse result = response.getBody();
+            if (result == null) throw new IllegalStateException("Judge0 returned an empty response");
+            if (result.getStatus() == null || result.getStatus().getId() <= 2) {
+                if (result.getToken() == null) throw new IllegalStateException("Judge0 returned no job token");
+                // Canonical UUIDs keep a returned token inside this API's path.
+                String token = UUID.fromString(result.getToken()).toString();
+                long allowedSeconds = Math.max(config.getWaitTimeoutSeconds(),
+                        ((Number) judge0Request.get("wall_time_limit")).longValue() + 15);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(allowedSeconds);
+                String pollUrl = String.format("%s/submissions/%s?base64_encoded=%s",
+                        config.getApiUrl(), token, config.isUseBase64());
+                do {
+                    if (System.nanoTime() >= deadline) throw new IllegalStateException("Judge0 result deadline exceeded");
+                    result = restTemplate.exchange(pollUrl, HttpMethod.GET,
+                            new HttpEntity<Void>(headers), Judge0SubmissionResponse.class).getBody();
+                    if (result == null || result.getStatus() == null) {
+                        throw new IllegalStateException("Judge0 returned no execution status");
+                    }
+                    if (result.getStatus().getId() > 2) break;
+                    Thread.sleep(250);
+                } while (true);
             }
+            return mapResponse(result, System.currentTimeMillis() - startTime);
 
-            // 4. Map Judge0 response to our ExecutionResult
-            return mapResponse(response.getBody(), executionTimeMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return ExecutionResult.builder().status(SubmissionStatus.ERROR).systemError(true)
+                    .exitCode(-1).executionTimeMs(System.currentTimeMillis() - startTime)
+                    .errorMessage("Execution service unavailable. Please try again.").build();
 
         } catch (Exception e) {
             long executionTimeMs = System.currentTimeMillis() - startTime;

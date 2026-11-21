@@ -3,7 +3,7 @@ server:
   forward-headers-strategy: native
   tomcat:
     remoteip:
-      internal-proxies: '172\.30\.20\.2'
+      internal-proxies: '${TRUSTED_PROXY_REGEX:172\.30\.20\.2}'
       remote-ip-header: X-Forwarded-For
       protocol-header: X-Forwarded-Proto
 spring:
@@ -25,7 +25,9 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
     hikari:
-      connection-timeout: 3000
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:3000}
+      minimum-idle: ${DB_MIN_IDLE:10}
+      maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
   lifecycle:
     timeout-per-shutdown-phase: 30s
   mail:
@@ -49,7 +51,7 @@ management:
       enabled: false
 app:
   auth:
-    refresh-cookie-path: /api/auth
+    refresh-cookie-path: ${APP_AUTH_REFRESH_COOKIE_PATH:/api/auth}
     refresh-cookie-secure: true
   seed-content: false
   frontend-url: ${APP_FRONTEND_URL}
