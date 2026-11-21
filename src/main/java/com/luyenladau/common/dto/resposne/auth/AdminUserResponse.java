@@ -22,6 +22,7 @@ public class AdminUserResponse {
     private String role;
     private String authProvider;
     private boolean enabled;
+    private boolean aiEnabled;
     private boolean emailVerified;
     private boolean registrationPending;
     private String disabledReason;

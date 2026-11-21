@@ -1,6 +1,5 @@
 package com.luyenladau.domain.auth.controller;
 
-import com.luyenladau.common.dto.request.auth.UpdateRoleRequest;
 import com.luyenladau.common.dto.resposne.ApiResponse;
 import com.luyenladau.common.dto.resposne.auth.AdminUserResponse;
 import com.luyenladau.domain.auth.service.AdminUserService;
@@ -69,21 +68,11 @@ public class AdminUserController {
 
     /**
      * PUT /admin/users/{id}/role
-     * Update a user's role (USER ↔ ADMIN).
+     * Retired: the single system administrator cannot assign or change roles.
      */
     @PutMapping("/{id}/role")
-    public ResponseEntity<ApiResponse<AdminUserResponse>> updateUserRole(
-            @PathVariable Long id,
-            @Valid @RequestBody UpdateRoleRequest request,
-            Authentication authentication) {
-
-        AdminUserResponse user = adminUserService.updateUserRole(id, request.getRole(), authentication.getName(), request.getCurrentPassword(), request.getGoogleIdToken());
-        return ResponseEntity.ok(
-                ApiResponse.<AdminUserResponse>builder()
-                        .message("User role updated successfully")
-                        .result(user)
-                        .build()
-        );
+    public ResponseEntity<ApiResponse<Void>> updateUserRole(@PathVariable Long id) {
+        throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.ROLE_MANAGEMENT_DISABLED);
     }
 
     /**

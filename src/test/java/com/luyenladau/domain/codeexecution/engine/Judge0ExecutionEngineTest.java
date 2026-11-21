@@ -23,12 +23,15 @@ class Judge0ExecutionEngineTest {
     @ValueSource(ints = {1, 10, 60})
     void honorsTheProblemTimeLimitInsteadOfClampingToTheDefault(int seconds) {
         server.expect(anything())
+                .andExpect(queryParam("fields", org.hamcrest.Matchers.containsString("exit_code")))
                 .andExpect(jsonPath("$.cpu_time_limit").value(seconds))
                 .andExpect(jsonPath("$.wall_time_limit").value(seconds * 2))
                 .andExpect(jsonPath("$.max_file_size").value(1024))
                 .andExpect(jsonPath("$.enable_network").value(false))
                 .andRespond(withSuccess("{\"status\":{\"id\":3},\"exit_code\":0}", MediaType.APPLICATION_JSON));
-        assertThat(engine.execute(SupportedLanguage.PYTHON, "pass", "", seconds).isSystemError()).isFalse();
+        var result = engine.execute(SupportedLanguage.PYTHON, "pass", "", seconds);
+        assertThat(result.isSystemError()).isFalse();
+        assertThat(result.getExitCode()).isZero();
         server.verify();
     }
 
@@ -55,7 +58,7 @@ class Judge0ExecutionEngineTest {
     void queuesOnTheWorkerAndPollsQueuedAndProcessingJobsWithAuthentication() {
         config.setAuthToken("test-auth-token");
         String token = "a56e235d-d338-40d4-a450-e90bd3c60ba3";
-        String poll = "http://localhost:2358/submissions/" + token + "?base64_encoded=true";
+        String poll = "http://localhost:2358/submissions/" + token + "?base64_encoded=true&fields=status,stdout,stderr,compile_output,time,memory,exit_code";
         server.expect(requestTo("http://localhost:2358/submissions?base64_encoded=true&wait=false"))
                 .andExpect(method(HttpMethod.POST)).andExpect(header("X-Auth-Token", "test-auth-token"))
                 .andRespond(withSuccess("{\"token\":\"" + token + "\"}", MediaType.APPLICATION_JSON));
@@ -101,5 +104,6 @@ class Judge0ExecutionEngineTest {
         assertThat(result.isRuntimeError()).isTrue();
         assertThat(result.getStatus()).isEqualTo(SubmissionStatus.ERROR);
         assertThat(result.getStderr()).isEqualTo("ValueError");
+        assertThat(result.getExitCode()).isEqualTo(1);
     }
 }

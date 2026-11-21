@@ -68,6 +68,8 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        // Service-to-service media checks authenticate the internal key in their controller.
+                        .requestMatchers(HttpMethod.GET, "/internal/ai-access/{owner}").permitAll()
                         // Reading the question bank is public; every mutation requires ADMIN.
                         .requestMatchers(HttpMethod.GET, "/question-bank/**", "/api/question-bank/**").permitAll()
                         .requestMatchers("/question-bank/**", "/api/question-bank/**").hasRole("ADMIN")

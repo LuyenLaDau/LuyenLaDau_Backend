@@ -11,7 +11,6 @@ import com.luyenladau.common.exception.ErrorCode;
 import com.luyenladau.domain.codeexecution.entity.Problem;
 import com.luyenladau.domain.codeexecution.entity.TestCase;
 import com.luyenladau.domain.codeexecution.repository.ProblemRepository;
-import com.luyenladau.domain.codeexecution.repository.SubmissionRepository;
 import com.luyenladau.domain.codeexecution.config.ExecutionLimits;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +30,7 @@ import java.util.stream.Collectors;
 public class AdminProblemService {
 
     private final ProblemRepository problemRepository;
-    private final SubmissionRepository submissionRepository;
+    private final ProblemAcceptanceService acceptance;
     private final ObjectMapper objectMapper;
     private final ExecutionLimits executionLimits;
     private final com.luyenladau.domain.admin.service.AdminAuditService audit;
@@ -56,8 +55,9 @@ public class AdminProblemService {
         String categoryParam = (category != null && !category.isBlank()) ? category : null;
         String searchParam = (keyword != null && !keyword.isBlank()) ? keyword : null;
 
-        return problemRepository.findWithFilters(difficultyParam, categoryParam, searchParam, pageable)
-                .map(this::toAdminListResponse);
+        var problems = problemRepository.findWithFilters(difficultyParam, categoryParam, searchParam, pageable);
+        var rates = acceptance.rates(problems.getContent().stream().map(Problem::getId).toList());
+        return problems.map(problem -> toAdminListResponse(problem, rates.get(problem.getId())));
     }
 
     /**
@@ -65,7 +65,7 @@ public class AdminProblemService {
      */
     @Transactional(readOnly = true)
     public AdminProblemResponse getProblemById(Long id) {
-        Problem problem = problemRepository.findById(id)
+        Problem problem = problemRepository.findById(id).filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
         return toAdminDetailResponse(problem);
     }
@@ -76,11 +76,6 @@ public class AdminProblemService {
     @Transactional
     public AdminProblemResponse createProblem(CreateProblemRequest request) {
         validateTimeLimit(request.getTimeLimitSeconds());
-        // Validate unique code
-        if (problemRepository.findByCode(request.getCode()).isPresent()) {
-            throw new AppException(ErrorCode.PROBLEM_CODE_ALREADY_EXISTS);
-        }
-
         // Validate difficulty
         Difficulty difficultyEnum;
         try {
@@ -91,7 +86,7 @@ public class AdminProblemService {
 
         Problem problem = Problem.builder()
                 .status(request.getStatus() == null ? com.luyenladau.common.enums.ContentStatus.DRAFT : com.luyenladau.common.enums.ContentStatus.valueOf(request.getStatus()))
-                .code(request.getCode())
+                .code(String.format(Locale.ROOT, "BT%06d", problemRepository.nextCodeNumber()))
                 .title(request.getTitle())
                 .difficulty(difficultyEnum)
                 .category(request.getCategory())
@@ -101,8 +96,6 @@ public class AdminProblemService {
                 .timeLimitSeconds(request.getTimeLimitSeconds() != null ? request.getTimeLimitSeconds()
                         : Math.min(10, executionLimits.getMaximumTimeLimitSeconds()))
                 .boilerplateCode(serializeJson(request.getLanguages()))
-                .acceptedRate(request.getAcceptedRate())
-                .timeLimitDisplay(request.getTimeLimitDisplay())
                 .build();
 
         // Add test cases
@@ -133,19 +126,11 @@ public class AdminProblemService {
     @Transactional
     public AdminProblemResponse updateProblem(Long id, UpdateProblemRequest request) {
         validateTimeLimit(request.getTimeLimitSeconds());
-        Problem problem = problemRepository.findById(id)
+        Problem problem = problemRepository.findById(id).filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
 
         if (request.getVersion() != null && !Objects.equals(request.getVersion(), problem.getVersion())) throw new AppException(ErrorCode.STALE_CONTENT);
         var before = snapshot(problem);
-
-        // Update code (check uniqueness if changed)
-        if (request.getCode() != null && !request.getCode().equals(problem.getCode())) {
-            if (problemRepository.findByCode(request.getCode()).isPresent()) {
-                throw new AppException(ErrorCode.PROBLEM_CODE_ALREADY_EXISTS);
-            }
-            problem.setCode(request.getCode());
-        }
 
         if (request.getTitle() != null) {
             problem.setTitle(request.getTitle());
@@ -183,14 +168,6 @@ public class AdminProblemService {
             problem.setBoilerplateCode(serializeJson(request.getLanguages()));
         }
 
-        if (request.getAcceptedRate() != null) {
-            problem.setAcceptedRate(request.getAcceptedRate());
-        }
-
-        if (request.getTimeLimitDisplay() != null) {
-            problem.setTimeLimitDisplay(request.getTimeLimitDisplay());
-        }
-
         // Replace test cases if provided
         if (request.getTestCases() != null) {
             problem.getTestCases().clear();
@@ -215,22 +192,24 @@ public class AdminProblemService {
     }
 
     /**
-     * Delete a problem and its related submissions.
+     * Remove a problem from the catalog while retaining submission history.
      */
     @Transactional
     public void deleteProblem(Long id) {
-        Problem problem = problemRepository.findById(id)
+        Problem problem = problemRepository.findById(id).filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
 
         var before = snapshot(problem);
         problem.setStatus(com.luyenladau.common.enums.ContentStatus.ARCHIVED);
+        problem.setDeletedAt(java.time.LocalDateTime.now());
         problemRepository.save(problem);
-        audit.record("PROBLEM_ARCHIVED", "PROBLEM", id, before, snapshot(problem));
+        problemRepository.flush();
+        audit.record("PROBLEM_DELETED", "PROBLEM", id, before, snapshot(problem));
     }
 
     @Transactional
     public AdminProblemResponse setStatus(Long id, com.luyenladau.common.enums.ContentStatus status, Long version) {
-        var problem = problemRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+        var problem = problemRepository.findById(id).filter(p -> p.getDeletedAt() == null).orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
         if (!Objects.equals(version, problem.getVersion())) throw new AppException(ErrorCode.STALE_CONTENT);
         if (status == com.luyenladau.common.enums.ContentStatus.PUBLISHED && (problem.getTestCases().isEmpty()
                 || parseLanguages(problem.getBoilerplateCode()).isEmpty() || problem.getDescription() == null || problem.getDescription().isBlank()))
@@ -243,6 +222,7 @@ public class AdminProblemService {
     private Map<String, Object> snapshot(Problem problem) {
         var result = new LinkedHashMap<String, Object>();
         result.put("code", problem.getCode()); result.put("title", problem.getTitle()); result.put("status", problem.getStatus());
+        result.put("deletedAt", problem.getDeletedAt());
         result.put("version", problem.getVersion()); result.put("difficulty", problem.getDifficulty()); result.put("category", problem.getCategory());
         result.put("description", problem.getDescription()); result.put("tests", problem.getTestCases().size());
         return result;
@@ -256,7 +236,7 @@ public class AdminProblemService {
         }
     }
 
-    private AdminProblemResponse toAdminListResponse(Problem p) {
+    private AdminProblemResponse toAdminListResponse(Problem p, String rate) {
         return AdminProblemResponse.builder()
                 .id(p.getId())
                 .status(p.getStatus().name()).version(p.getVersion())
@@ -264,8 +244,8 @@ public class AdminProblemService {
                 .title(p.getTitle())
                 .difficulty(p.getDifficulty().name())
                 .category(p.getCategory())
-                .acceptedRate(p.getAcceptedRate())
-                .timeLimitDisplay(p.getTimeLimitDisplay())
+                .acceptedRate(rate)
+                .timeLimitDisplay(p.getTimeLimitSeconds() == null ? null : p.getTimeLimitSeconds() + " gi\u00e2y")
                 .timeLimitSeconds(p.getTimeLimitSeconds())
                 .testCaseCount(p.getTestCases() != null ? p.getTestCases().size() : 0)
                 .createdAt(p.getCreatedAt())
@@ -282,8 +262,8 @@ public class AdminProblemService {
                 .difficulty(p.getDifficulty().name())
                 .category(p.getCategory())
                 .description(p.getDescription())
-                .acceptedRate(p.getAcceptedRate())
-                .timeLimitDisplay(p.getTimeLimitDisplay())
+                .acceptedRate(acceptance.rate(p.getId()))
+                .timeLimitDisplay(p.getTimeLimitSeconds() == null ? null : p.getTimeLimitSeconds() + " gi\u00e2y")
                 .timeLimitSeconds(p.getTimeLimitSeconds())
                 .examples(parseExamples(p.getExamples()))
                 .constraints(parseConstraints(p.getConstraints()))

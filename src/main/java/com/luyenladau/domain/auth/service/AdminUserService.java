@@ -49,23 +49,6 @@ public class AdminUserService {
                 .findFirst().orElseThrow(() -> new AppException(ErrorCode.ACCESS_DENIED));
     }
     @Transactional
-    public AdminUserResponse updateUserRole(Long id, String role, String email, String password, String googleToken) {
-        Role requested;
-        try { requested = Role.valueOf(role); } catch (RuntimeException invalid) { throw new AppException(ErrorCode.INVALID_REQUEST); }
-        var administrators = users.lockActiveAdministrators();
-        var actor = actor(administrators, email);
-        if (actor.getId().equals(id)) throw new AppException(ErrorCode.CANNOT_CHANGE_OWN_ROLE);
-        confirmation.verify(actor, password, googleToken);
-        var target = users.findLockedById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-        if (target.getRole() == requested) return response(target);
-        if (target.isEnabled() && target.getRole() == Role.ADMIN && requested != Role.ADMIN && administrators.size() <= 1)
-            throw new AppException(ErrorCode.LAST_ADMIN_REQUIRED);
-        var before = snapshot(target);
-        target.setRole(requested); revoke(target); users.save(target);
-        audit.record("USER_ROLE_CHANGED", "USER", id, before, snapshot(target));
-        return response(target);
-    }
-    @Transactional
     public AdminUserResponse setEnabled(Long id, boolean enabled, String reason, String email, String password, String googleToken) {
         if (!enabled && (reason == null || reason.isBlank() || reason.length() > 500)) throw new AppException(ErrorCode.INVALID_REQUEST);
         var administrators = users.lockActiveAdministrators();
@@ -73,8 +56,8 @@ public class AdminUserService {
         if (actor.getId().equals(id)) throw new AppException(ErrorCode.CANNOT_DELETE_SELF);
         confirmation.verify(actor, password, googleToken);
         var target = users.findLockedById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (target.getRole() == Role.ADMIN) throw new AppException(ErrorCode.ADMIN_ACCOUNT_PROTECTED);
         if (target.isEnabled() == enabled) return response(target);
-        if (!enabled && target.getRole() == Role.ADMIN && administrators.size() <= 1) throw new AppException(ErrorCode.LAST_ADMIN_REQUIRED);
         var before = snapshot(target);
         target.setEnabled(enabled); target.setDisabledAt(enabled ? null : Instant.now()); target.setDisabledReason(enabled ? null : reason.trim());
         revoke(target);
@@ -98,7 +81,7 @@ public class AdminUserService {
     }
     private AdminUserResponse response(User user) {
         return AdminUserResponse.builder().id(user.getId()).username(user.getUsername()).email(user.getEmail()).avatarUrl(user.getAvatarUrl())
-                .role(user.getRole().name()).authProvider(user.getAuthProvider().name()).enabled(user.isEnabled()).emailVerified(user.isEmailVerified())
+                .role(user.getRole().name()).authProvider(user.getAuthProvider().name()).enabled(user.isEnabled()).aiEnabled(user.isAiEnabled()).emailVerified(user.isEmailVerified())
                 .registrationPending(user.isRegistrationPending()).disabledAt(user.getDisabledAt()).disabledReason(user.getDisabledReason())
                 .lastLoginAt(user.getLastLoginAt()).createdAt(user.getCreatedAt()).updatedAt(user.getUpdatedAt()).build();
     }

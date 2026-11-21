@@ -74,6 +74,7 @@ services:
     pids_limit: 256
     environment:
       ENVIRONMENT: production
+      BACKEND_INTERNAL_URL: http://backend:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       DATABASE_URL: postgresql://lld_runtime:${DB_RUNTIME_PASSWORD}@db:5432/luyenladau
       REDIS_HOST: redis

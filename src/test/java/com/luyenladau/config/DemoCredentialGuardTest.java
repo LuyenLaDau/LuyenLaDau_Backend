@@ -17,7 +17,7 @@ class DemoCredentialGuardTest {
         var passwords = new BCryptPasswordEncoder();
         when(users.findByEmail("admin@luyenladau.com")).thenReturn(Optional.of(User.builder().password(passwords.encode("admin123")).build()));
         assertThrows(IllegalStateException.class, () -> new DemoCredentialGuard(users, passwords).run(null));
-        verify(users, never()).delete(any());
+        verify(users, never()).delete(any(User.class));
     }
     @Test void changedCredentialsAreAcceptedWithoutModifyingAccounts() {
         var users = mock(UserRepository.class);

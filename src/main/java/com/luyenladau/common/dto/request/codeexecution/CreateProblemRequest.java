@@ -17,23 +17,22 @@ import java.util.Map;
 public class CreateProblemRequest {
     @Pattern(regexp = "^(DRAFT|PUBLISHED)$") private String status;
 
-    @NotBlank(message = "Problem code is required")
-    @Size(max = 10, message = "Code must be at most 10 characters")
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String code;
 
-    @NotBlank(message = "Title is required")
-    @Size(max = 200, message = "Title must be at most 200 characters")
+    @NotBlank(message = "Vui lòng nhập tiêu đề bài tập.")
+    @Size(max = 200, message = "Tiêu đề tối đa 200 ký tự.")
     private String title;
 
-    @NotBlank(message = "Difficulty is required")
-    @Pattern(regexp = "^(EASY|MEDIUM|HARD)$", message = "Difficulty must be EASY, MEDIUM, or HARD")
+    @NotBlank(message = "Vui lòng chọn độ khó.")
+    @Pattern(regexp = "^(EASY|MEDIUM|HARD)$", message = "Độ khó không hợp lệ.")
     private String difficulty;
 
-    @NotBlank(message = "Category is required")
-    @Size(max = 100, message = "Category must be at most 100 characters")
+    @NotBlank(message = "Vui lòng nhập danh mục.")
+    @Size(max = 100, message = "Danh mục tối đa 100 ký tự.")
     private String category;
 
-    @NotBlank(message = "Description is required")
+    @NotBlank(message = "Vui lòng nhập mô tả bài tập.")
     private String description;
 
     /** Examples: [{input, output, explanation}] */
@@ -43,24 +42,24 @@ public class CreateProblemRequest {
     private List<String> constraints;
 
     /** Time limit in seconds (default 10) */
-    @Min(value = 1, message = "Time limit must be at least 1 second")
-    @Max(value = 60, message = "Time limit must be at most 60 seconds")
+    @Min(value = 1, message = "Giới hạn thực thi tối thiểu 1 giây.")
+    @Max(value = 60, message = "Giới hạn thực thi tối đa 60 giây.")
     private Integer timeLimitSeconds;
 
     /** Boilerplate code per language key */
-    @NotEmpty(message = "At least one programming language is required")
-    private Map<@Pattern(regexp = "^(python|java|cpp|javascript|go)$", message = "Unsupported language key") String,
+    @NotEmpty(message = "Cần cấu hình ít nhất một ngôn ngữ lập trình.")
+    private Map<@Pattern(regexp = "^(python|java|cpp|javascript|go)$", message = "Ngôn ngữ không được hỗ trợ.") String,
             @NotNull @Valid LanguageItem> languages;
 
     /** Test cases for this problem */
     @Valid
-    @NotEmpty(message = "At least one test case is required")
+    @NotEmpty(message = "Cần ít nhất một ca kiểm thử.")
     private List<@NotNull TestCaseItem> testCases;
 
     /** Display strings */
-    @Size(max = 20)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String acceptedRate;
-    @Size(max = 20)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String timeLimitDisplay;
 
     // ── Nested types ──
@@ -80,14 +79,14 @@ public class CreateProblemRequest {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class LanguageItem {
-        @NotBlank
+        @NotBlank(message = "Vui lòng nhập tên ngôn ngữ.")
         private String label;
-        @NotBlank
+        @NotBlank(message = "Vui lòng nhập tên tệp mã nguồn.")
         private String filename;
-        @NotBlank
+        @NotBlank(message = "Vui lòng cấu hình ngôn ngữ cho trình soạn thảo.")
         private String monacoLanguage;
-        @NotBlank
-        @Size(max = 65536)
+        @NotBlank(message = "Vui lòng nhập mã nguồn khởi đầu.")
+        @Size(max = 65536, message = "Mã nguồn khởi đầu tối đa 65.536 ký tự.")
         private String code;
         private String solutionCode;
         private String ioCode;
@@ -100,7 +99,7 @@ public class CreateProblemRequest {
     public static class TestCaseItem {
         private String input;
 
-        @NotNull(message = "Expected output is required (use an empty string for no output)")
+        @NotNull(message = "Cần cung cấp đầu ra mong đợi; dùng chuỗi rỗng nếu không có đầu ra.")
         private String expectedOutput;
 
         private Boolean isHidden;
