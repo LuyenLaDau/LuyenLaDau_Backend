@@ -60,6 +60,35 @@ class AccountHttpSecurityTest {
                 .andExpect(jsonPath("$.result.refreshToken").doesNotExist());
         verify(auth).refreshToken(argThat(request -> "old-refresh".equals(request.getRefreshToken())));
     }
+    @Test void loginAcceptsIdentifierAndLegacyEmailOrUsernamePayloads() throws Exception {
+        when(auth.login(any())).thenAnswer(invocation -> com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .accessToken("access-token").refreshToken("refresh-token").userId(1L).build());
+        for (String field : new String[]{"identifier", "email", "username"}) {
+            mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"" + field + "\":\"owner\",\"password\":\"Password123!\"}"))
+                    .andExpect(status().isOk());
+        }
+        verify(auth, times(3)).login(argThat(request -> "owner".equals(request.getIdentifier())));
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\" \",\"password\":\"Password123!\"}"))
+                .andExpect(status().isBadRequest());
+    }
+    @Test void pendingUsernameLoginReturnsAnEmailChallengeWithoutTokens() throws Exception {
+        when(auth.login(any())).thenThrow(new com.luyenladau.common.exception.EmailVerificationRequiredException("owner@example.test"));
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"owner\",\"password\":\"Password123!\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(1024))
+                .andExpect(jsonPath("$.result.email").value("owner@example.test"))
+                .andExpect(jsonPath("$.result.accessToken").doesNotExist());
+    }
+    @Test void databaseUsernameCollisionReturnsTheSameConflictAsThePreflightCheck() throws Exception {
+        var violation = new org.hibernate.exception.ConstraintViolationException("Duplicate username",
+                new java.sql.SQLException("Duplicate username", "23505"), "uq_users_username_ci");
+        when(auth.register(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("Duplicate username", violation));
+        mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"owner\",\"email\":\"new@example.test\",\"password\":\"Password123!\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(1010));
+    }
     @Test void accountMutationsAndProfileRequireAuthentication() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isUnauthorized());
         for (String route : new String[]{"/account/password", "/account/google", "/account/password/setup", "/account/email/verification", "/account/logout-all"})

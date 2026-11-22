@@ -27,6 +27,9 @@ public class Problem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
     @Enumerated(EnumType.STRING) @Builder.Default
     @Column(nullable = false, columnDefinition = "varchar(20) default 'PUBLISHED'")
     private com.luyenladau.common.enums.ContentStatus status = com.luyenladau.common.enums.ContentStatus.PUBLISHED;

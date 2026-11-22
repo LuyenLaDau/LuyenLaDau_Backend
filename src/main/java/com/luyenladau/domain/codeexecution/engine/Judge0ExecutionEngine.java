@@ -59,7 +59,8 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
             HttpEntity<String> entity = new HttpEntity<>(jsonBody, headers);
 
             // 4. Call Judge0 API with ?wait=true (synchronous mode)
-            String url = String.format("%s/submissions?base64_encoded=%s&wait=true",
+            // exit_code is not included in Judge0's default response fields.
+            String url = String.format("%s/submissions?base64_encoded=%s&wait=true&fields=status,stdout,stderr,compile_output,time,memory,exit_code",
                     config.getApiUrl(), config.isUseBase64());
 
             log.info("Calling Judge0 API: language={} (id={}), timeout={}s, url={}",

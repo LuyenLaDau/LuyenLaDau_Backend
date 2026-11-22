@@ -28,6 +28,8 @@ public class ProblemService {
     private final ProblemRepository problemRepository;
     private final TestCaseRepository testCaseRepository;
     private final ObjectMapper objectMapper;
+    private final ProblemAcceptanceService acceptance;
+    private final com.luyenladau.domain.codeexecution.repository.SubmissionRepository submissions;
 
     /**
      * List problems with optional filters.
@@ -46,8 +48,9 @@ public class ProblemService {
         String categoryParam = (category != null && !category.isBlank()) ? category : null;
         String searchParam = (search != null && !search.isBlank()) ? search : null;
 
-        return problemRepository.findPublishedWithFilters(difficultyParam, categoryParam, searchParam, pageable)
-                .map(this::toListResponse);
+        var problems = problemRepository.findPublishedWithFilters(difficultyParam, categoryParam, searchParam, pageable);
+        var rates = acceptance.rates(problems.getContent().stream().map(Problem::getId).toList());
+        return problems.map(problem -> toListResponse(problem, rates.get(problem.getId())));
     }
 
     /**
@@ -55,8 +58,16 @@ public class ProblemService {
      */
     @Transactional(readOnly = true)
     public ProblemResponse getProblemDetail(Long problemId) {
+        return getProblemDetail(problemId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProblemResponse getProblemDetail(Long problemId, Long userId) {
         Problem problem = problemRepository.findById(problemId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+        if (problem.getDeletedAt() != null && (userId == null
+                || !submissions.existsByProblemIdAndUserIdAndVerdictIsNotNull(problemId, userId)))
+            throw new AppException(ErrorCode.PROBLEM_NOT_FOUND);
         if (problem.getStatus() == com.luyenladau.common.enums.ContentStatus.DRAFT) throw new AppException(ErrorCode.PROBLEM_NOT_FOUND);
 
         List<TestCase> visibleTestCases = testCaseRepository
@@ -71,13 +82,13 @@ public class ProblemService {
     @Transactional(readOnly = true)
     public Problem getProblemEntity(Long problemId) {
         return problemRepository.findById(problemId)
-                .filter(problem -> problem.getStatus() == com.luyenladau.common.enums.ContentStatus.PUBLISHED)
+                .filter(problem -> problem.getDeletedAt() == null && problem.getStatus() == com.luyenladau.common.enums.ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
     }
 
     // ── Mapping helpers ──────────────────────────────────────
 
-    private ProblemResponse toListResponse(Problem p) {
+    private ProblemResponse toListResponse(Problem p, String rate) {
         return ProblemResponse.builder()
                 .id(p.getId())
                 .status(p.getStatus().name())
@@ -85,8 +96,8 @@ public class ProblemService {
                 .title(p.getTitle())
                 .difficulty(p.getDifficulty().name())
                 .category(p.getCategory())
-                .acceptedRate(p.getAcceptedRate())
-                .timeLimitDisplay(p.getTimeLimitDisplay())
+                .acceptedRate(rate)
+                .timeLimitDisplay(p.getTimeLimitSeconds() == null ? null : p.getTimeLimitSeconds() + " gi\u00e2y")
                 .timeLimitSeconds(p.getTimeLimitSeconds())
                 .build();
     }
@@ -100,8 +111,8 @@ public class ProblemService {
                 .difficulty(p.getDifficulty().name())
                 .category(p.getCategory())
                 .description(p.getDescription())
-                .acceptedRate(p.getAcceptedRate())
-                .timeLimitDisplay(p.getTimeLimitDisplay())
+                .acceptedRate(acceptance.rate(p.getId()))
+                .timeLimitDisplay(p.getTimeLimitSeconds() == null ? null : p.getTimeLimitSeconds() + " gi\u00e2y")
                 .timeLimitSeconds(p.getTimeLimitSeconds())
                 .examples(parseExamples(p.getExamples()))
                 .constraints(parseConstraints(p.getConstraints()))
