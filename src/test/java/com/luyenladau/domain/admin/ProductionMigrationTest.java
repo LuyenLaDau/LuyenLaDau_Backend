@@ -48,6 +48,8 @@ class ProductionMigrationTest {
             sql.execute("alter table problems drop column status, drop column version");
             sql.execute("alter table question_bank drop column status, drop column version, drop column fingerprint");
             sql.execute("alter table account_email_jobs drop column last_failure");
+            sql.execute("alter table users drop constraint users_auth_provider_check");
+            sql.execute("alter table users add constraint users_auth_provider_check check (auth_provider in ('LOCAL','GOOGLE'))");
             sql.execute("alter table submissions drop constraint submissions_language_check");
             sql.execute("alter table submissions add constraint submissions_language_check check (language in ('PYTHON','JAVA','CPP','GO'))");
             sql.execute("insert into users(id,email,username,role,auth_provider,session_version,email_verified,registration_pending) values(99,'legacy@example.test','legacy','USER','LOCAL',0,true,false)");
@@ -66,6 +68,9 @@ class ProductionMigrationTest {
             try (var rows = sql.executeQuery("select status,description from problems where code='LEGACY'")) { assertTrue(rows.next()); assertEquals("PUBLISHED", rows.getString(1)); assertEquals("Original description", rows.getString(2)); }
             assertDoesNotThrow(() -> sql.execute("insert into submissions(id,user_id,language,code,status) values('legacy-javascript',99,'JAVASCRIPT','console.log(1)','SUCCESS')"));
             try (var rows = sql.executeQuery("select language from submissions where id='legacy-javascript'")) { assertTrue(rows.next()); assertEquals("JAVASCRIPT", rows.getString(1)); }
+            assertDoesNotThrow(() -> sql.execute("update users set auth_provider='BOTH' where id=99"));
+            try (var rows = sql.executeQuery("select auth_provider from users where id=99")) { assertTrue(rows.next()); assertEquals("BOTH", rows.getString(1)); }
+            assertThrows(SQLException.class, () -> sql.execute("update users set auth_provider='UNKNOWN' where id=99"));
         }
     }
 }

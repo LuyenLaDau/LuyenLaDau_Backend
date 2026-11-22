@@ -54,6 +54,9 @@ public class User {
     @Builder.Default
     @Column(nullable = false, columnDefinition = "boolean default true")
     private boolean enabled = true;
+    @Builder.Default
+    @Column(name = "ai_enabled", nullable = false, columnDefinition = "boolean default true")
+    private boolean aiEnabled = true;
     @Column(length = 500) private String disabledReason;
     private java.time.Instant disabledAt;
     private java.time.Instant lastLoginAt;

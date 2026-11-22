@@ -29,6 +29,14 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     ResponseEntity<ApiResponse<?>> conflictingData(org.springframework.dao.DataIntegrityViolationException error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "uq_users_username_ci".equalsIgnoreCase(violation.getConstraintName())) {
+                return ResponseEntity.status(409).body(ApiResponse.builder()
+                        .code(ErrorCode.USERNAME_ALREADY_EXISTS.getCode())
+                        .message(ErrorCode.USERNAME_ALREADY_EXISTS.getMessage()).build());
+            }
+        }
         return ResponseEntity.status(409).body(ApiResponse.builder().code(1002)
                 .message("Thông tin này đã được sử dụng hoặc đang liên quan tới dữ liệu khác. Vui lòng tải lại và thử lại.").build());
     }
@@ -91,6 +99,13 @@ public class GlobalExceptionHandler {
                 .build();
 
         return ResponseEntity.status(errorCode.getStatusCode()).body(apiResponse);
+    }
+
+    @ExceptionHandler(EmailVerificationRequiredException.class)
+    ResponseEntity<ApiResponse<?>> verificationRequired(EmailVerificationRequiredException error) {
+        return ResponseEntity.status(error.getErrorCode().getStatusCode()).body(ApiResponse.builder()
+                .code(error.getErrorCode().getCode()).message(error.getErrorCode().getMessage())
+                .result(java.util.Map.of("email", error.getEmail())).build());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

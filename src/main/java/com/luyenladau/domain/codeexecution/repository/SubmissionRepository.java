@@ -12,6 +12,25 @@ import java.util.List;
 
 @Repository
 public interface SubmissionRepository extends JpaRepository<Submission, String> {
+    interface AcceptanceCount {
+        Long getProblemId();
+        long getTotal();
+        long getAccepted();
+    }
+
+    // Sandbox runs have no verdict. Infrastructure failures must not penalize users.
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT problem_id AS "problemId", count(*) AS total,
+                   count(*) FILTER (WHERE verdict = 'ACCEPTED') AS accepted
+            FROM submissions WHERE problem_id IN (:ids)
+              AND verdict IN ('ACCEPTED','WRONG_ANSWER','TIME_LIMIT_EXCEEDED','RUNTIME_ERROR','COMPILE_ERROR')
+              AND status IN ('SUCCESS','ERROR','TIMEOUT','COMPILE_ERROR')
+            GROUP BY problem_id
+            """, nativeQuery = true)
+    List<AcceptanceCount> acceptanceCounts(@org.springframework.data.repository.query.Param("ids") List<Long> ids);
+
+    boolean existsByProblemIdAndUserIdAndVerdictIsNotNull(Long problemId, Long userId);
+
     long countByUserIdAndVerdictIsNotNull(Long userId);
     long countByUserIdAndVerdict(Long userId, com.luyenladau.common.enums.Verdict verdict);
 

@@ -69,13 +69,70 @@ class AccountPersistenceTest {
         }).when(rabbit).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
         doAnswer(call -> { deliveredToken = call.getArgument(2); return null; }).when(mail).send(anyString(), any(), anyString());
     }
-    private LoginRequest login(String password) { return LoginRequest.builder().email(" OWNER@example.test ").password(password).build(); }
+    private LoginRequest login(String password) { return LoginRequest.builder().identifier(" OWNER@example.test ").password(password).build(); }
     private GoogleLoginRequest googleRequest(String password) { return GoogleLoginRequest.builder().idToken("verified-fixture").currentPassword(password).build(); }
     private void googleIdentity(boolean verified, String subject) {
         var payload = new GoogleIdToken.Payload(); payload.setEmail("OWNER@example.test"); payload.setEmailVerified(verified); payload.setSubject(subject);
         payload.set("name", "Tên Người Dùng"); when(google.verifyIdToken(anyString())).thenReturn(payload);
     }
     private void expectCode(ErrorCode code, Runnable action) { assertEquals(code, assertThrows(AppException.class, action::run).getErrorCode()); }
+    @Test void emailAndUsernameResolveToTheSameAccountIgnoringCaseAndOuterWhitespace() {
+        var byEmail = auth.login(login("Password123!"));
+        var byUsername = auth.login(LoginRequest.builder().identifier(" OWNER ").password("Password123!").build());
+        assertEquals(user.getId(), byEmail.getUserId());
+        assertEquals(byEmail.getUserId(), byUsername.getUserId());
+        assertTrue(jwt.isTokenValid(byUsername.getAccessToken(), new AccountPrincipal(user)));
+        expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.login(LoginRequest.builder().identifier("owner").password("wrong").build()));
+        expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.login(LoginRequest.builder().identifier("missing").password("Password123!").build()));
+    }
+    @Test void usernameLoginUsesTheVerifiedEmailForTheOtpChallengeAndNeverRevealsItForWrongPassword() {
+        user.setRegistrationPending(true); users.save(user);
+        var challenge = assertThrows(EmailVerificationRequiredException.class,
+                () -> auth.login(LoginRequest.builder().identifier("OWNER").password("Password123!").build()));
+        assertEquals("owner@example.test", challenge.getEmail());
+        expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.login(LoginRequest.builder().identifier("owner").password("wrong").build()));
+        assertEquals(0, tokens.count());
+    }
+    @Test void registrationAndProfileChangesRejectCaseInsensitiveUsernameCollisions() {
+        expectCode(ErrorCode.USERNAME_ALREADY_EXISTS, () -> auth.register(RegisterRequest.builder()
+                .username("OWNER").email("other@example.test").password("Password123!").build()));
+        var other = users.save(User.builder().username("other").email("other@example.test").build());
+        expectCode(ErrorCode.USERNAME_ALREADY_EXISTS, () -> accounts.updateProfile(other.getId(), new AccountRequests.Profile("OwNeR")));
+        accounts.updateProfile(user.getId(), new AccountRequests.Profile("Owner"));
+        assertEquals(user.getId(), auth.login(LoginRequest.builder().identifier("owner").password("Password123!").build()).getUserId());
+    }
+    @Test void renamedUsernameReplacesTheOldLoginButEmailRemainsValid() {
+        accounts.updateProfile(user.getId(), new AccountRequests.Profile("new_owner"));
+        expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.login(LoginRequest.builder().identifier("owner").password("Password123!").build()));
+        assertEquals(user.getId(), auth.login(LoginRequest.builder().identifier("NEW_OWNER").password("Password123!").build()).getUserId());
+        assertEquals(user.getId(), auth.login(login("Password123!")).getUserId());
+    }
+    @Test void legacyAmbiguousUsernamesAreRejectedInsteadOfChoosingAnArbitraryOwner() {
+        users.save(User.builder().username("OWNER").email("other@example.test").password(encoder.encode("Password123!")).build());
+        expectCode(ErrorCode.ACCOUNT_IDENTITY_CONFLICT, () -> auth.login(LoginRequest.builder().identifier("owner").password("Password123!").build()));
+    }
+    @Test void firstGoogleLoginsWithTheSameNameGetDistinctUsernamesAndCanSetPasswords() {
+        var firstPayload = new GoogleIdToken.Payload();
+        firstPayload.setEmail("first@example.test"); firstPayload.setEmailVerified(true); firstPayload.setSubject("google-first");
+        firstPayload.set("name", "Owner");
+        when(google.verifyIdToken("first-token")).thenReturn(firstPayload);
+        var secondPayload = new GoogleIdToken.Payload();
+        secondPayload.setEmail("second@example.test"); secondPayload.setEmailVerified(true); secondPayload.setSubject("google-second");
+        secondPayload.set("name", "Owner");
+        when(google.verifyIdToken("second-token")).thenReturn(secondPayload);
+        var first = auth.googleLogin(GoogleLoginRequest.builder().idToken("first-token").build());
+        var second = auth.googleLogin(GoogleLoginRequest.builder().idToken("second-token").build());
+        assertNotEquals(first.getUsername().toLowerCase(), second.getUsername().toLowerCase());
+        assertNotEquals("owner", first.getUsername().toLowerCase());
+        assertTrue(first.getUsername().matches("[a-zA-Z0-9._-]{3,50}"));
+        assertFalse(first.getHasPassword()); assertTrue(first.getEmailVerified());
+        expectCode(ErrorCode.ACCOUNT_GOOGLE_ONLY, () -> auth.login(LoginRequest.builder().identifier(first.getUsername()).password("Password123!").build()));
+        assertEquals(first.getUsername(), auth.googleLogin(GoogleLoginRequest.builder().idToken("first-token").build()).getUsername());
+        accounts.changePassword(first.getUserId(), new AccountRequests.ChangePassword(null, "NewPassword123!"));
+        assertEquals(first.getUserId(), auth.login(LoginRequest.builder().identifier(first.getUsername()).password("NewPassword123!").build()).getUserId());
+        assertEquals(first.getUserId(), auth.login(LoginRequest.builder().identifier(first.getEmail()).password("NewPassword123!").build()).getUserId());
+        assertEquals(3, users.count());
+    }
     private void deliver(Long id) { delivery.deliver(id, jobs.findById(id).orElseThrow().getRevision()); }
     private void send(Purpose purpose) {
         if (purpose == Purpose.RESET_PASSWORD) accounts.requestPasswordReset(user.getEmail()); else accounts.requestVerification(user.getId());
@@ -101,14 +158,14 @@ class AccountPersistenceTest {
         assertEquals("newowner@example.test", response.email()); assertTrue(response.verificationRequired());
         var pending = users.findByEmail(response.email()).orElseThrow(); assertTrue(pending.isRegistrationPending()); assertFalse(pending.isEmailVerified());
         assertEquals(0, tokens.count());
-        expectCode(ErrorCode.EMAIL_VERIFICATION_REQUIRED, () -> auth.login(LoginRequest.builder().email(response.email()).password("Password123!").build()));
-        expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.login(LoginRequest.builder().email(response.email()).password("wrong").build()));
+        expectCode(ErrorCode.EMAIL_VERIFICATION_REQUIRED, () -> auth.login(LoginRequest.builder().identifier(response.email()).password("Password123!").build()));
+        expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.login(LoginRequest.builder().identifier(response.email()).password("wrong").build()));
         assertTrue(jobs.findByUserIdAndPurpose(pending.getId(), Purpose.VERIFY_EMAIL).isPresent());
         deliver(jobs.findByUserIdAndPurpose(pending.getId(), Purpose.VERIFY_EMAIL).orElseThrow().getId());
         assertTrue(deliveredToken.matches("[0-9]{6}"));
         accounts.verifyEmail(new AccountRequests.EmailOtp(response.email(), deliveredToken));
         assertFalse(users.findById(pending.getId()).orElseThrow().isRegistrationPending());
-        assertNotNull(auth.login(LoginRequest.builder().email(response.email()).password("Password123!").build()).getAccessToken());
+        assertNotNull(auth.login(LoginRequest.builder().identifier(response.email()).password("Password123!").build()).getAccessToken());
         expectCode(ErrorCode.EMAIL_ALREADY_EXISTS, () -> auth.register(RegisterRequest.builder().email("NEWOWNER@example.test").username("other").password("Password123!").build()));
         assertEquals(2, users.count());
     }

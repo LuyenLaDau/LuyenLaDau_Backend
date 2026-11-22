@@ -39,7 +39,7 @@ public class UserDataSeeder implements CommandLineRunner {
             log.info("Seeded USER account: user@luyenladau.com");
         }
 
-        if (!userRepository.existsByEmail("admin@luyenladau.com")) {
+        if (!userRepository.existsByRole(Role.ADMIN) && !userRepository.existsByEmail("admin@luyenladau.com")) {
             User admin = User.builder()
                     .username("admin")
                     .email("admin@luyenladau.com")

@@ -80,7 +80,8 @@ public class Judge0ExecutionEngine implements ExecutionEngine {
                 long allowedSeconds = Math.max(config.getWaitTimeoutSeconds(),
                         ((Number) judge0Request.get("wall_time_limit")).longValue() + 15);
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(allowedSeconds);
-                String pollUrl = String.format("%s/submissions/%s?base64_encoded=%s",
+                // exit_code is not included in Judge0's default response fields.
+                String pollUrl = String.format("%s/submissions/%s?base64_encoded=%s&fields=status,stdout,stderr,compile_output,time,memory,exit_code",
                         config.getApiUrl(), token, config.isUseBase64());
                 do {
                     if (System.nanoTime() >= deadline) throw new IllegalStateException("Judge0 result deadline exceeded");
