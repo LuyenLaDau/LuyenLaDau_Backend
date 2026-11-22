@@ -30,7 +30,8 @@ project = 'luyenladau_backend'
 inspect = subprocess.run(['docker', 'inspect', 'judge0-db'], capture_output=True)
 if inspect.returncode == 0:
     database = json.loads(inspect.stdout)[0]
-    if database['Config'].get('Labels', {}).get('com.docker.compose.project') != project:
+    project = database['Config'].get('Labels', {}).get('com.docker.compose.project')
+    if project not in {'luyenladau_backend', 'lld-local'}:
         raise SystemExit('Unexpected Judge0 database project; no services changed.')
     volumes = [mount.get('Name') for mount in database['Mounts'] if mount['Destination'] == '/var/lib/postgresql/data']
     if volumes != [project + '_judge0-postgres-data']:

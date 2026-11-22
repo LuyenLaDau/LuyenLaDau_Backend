@@ -31,18 +31,22 @@ class AccountHttpSecurityTest {
     @MockBean CurrentUserService current;
     @MockBean JwtService jwt;
     @MockBean CustomUserDetailsService details;
-    @Test void loginIssuesHttpOnlyRefreshCookieWithoutReturningItInJson() throws Exception {
+    @Test void loginIssuesHttpOnlyCookiesWithoutReturningTokensInJson() throws Exception {
         when(auth.login(any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
                 .accessToken("access-token").refreshToken("refresh-token").userId(1L).build());
         mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"owner@example.test\",\"password\":\"Password123!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/")))
                 .andExpect(result -> org.junit.jupiter.api.Assertions.assertTrue(
                         result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
                                 .anyMatch(value -> value.contains("Path=/auth") && !value.contains("Max-Age=0"))))
-                .andExpect(jsonPath("$.result.accessToken").value("access-token"))
+                .andExpect(result -> org.junit.jupiter.api.Assertions.assertTrue(
+                        result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                                .anyMatch(value -> value.startsWith("lld_access_token=access-token;") && value.contains("HttpOnly") && value.contains("Path=/"))))
+                .andExpect(jsonPath("$.result.accessToken").doesNotExist())
                 .andExpect(jsonPath("$.result.refreshToken").doesNotExist());
     }
     @Test void refreshRequiresAllowedOriginAndReadsCookie() throws Exception {
@@ -57,8 +61,33 @@ class AccountHttpSecurityTest {
                 .andExpect(result -> org.junit.jupiter.api.Assertions.assertTrue(
                         result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
                                 .anyMatch(value -> value.contains("Path=/auth") && !value.contains("Max-Age=0"))))
+                .andExpect(jsonPath("$.result.accessToken").doesNotExist())
                 .andExpect(jsonPath("$.result.refreshToken").doesNotExist());
         verify(auth).refreshToken(argThat(request -> "old-refresh".equals(request.getRefreshToken())));
+    }
+    @Test void cookieAuthenticatedWritesRequireAllowedOrigin() throws Exception {
+        mvc.perform(post("/account/profile").cookie(new MockCookie("lld_access_token", "access-token"))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/account/profile").header(HttpHeaders.ORIGIN, "https://untrusted.example")
+                .cookie(new MockCookie("lld_access_token", "access-token"))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+    }
+    @Test void validAccessCookieAuthenticatesRequests() throws Exception {
+        var user = org.springframework.security.core.userdetails.User.withUsername("owner@example.test")
+                .password("unused").roles("USER").build();
+        when(jwt.validateToken("access-token")).thenReturn(true);
+        when(jwt.extractUsername("access-token")).thenReturn("owner@example.test");
+        when(details.loadUserByUsername("owner@example.test")).thenReturn(user);
+        when(jwt.isTokenValid("access-token", user)).thenReturn(true);
+        when(current.requireId()).thenReturn(42L);
+        mvc.perform(get("/account").cookie(new MockCookie("lld_access_token", "access-token")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/account/password/setup").header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .cookie(new MockCookie("lld_access_token", "access-token")))
+                .andExpect(status().isOk());
+        verify(accounts).requestPasswordSetup(42L);
     }
     @Test void loginAcceptsIdentifierAndLegacyEmailOrUsernamePayloads() throws Exception {
         when(auth.login(any())).thenAnswer(ignored -> com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()

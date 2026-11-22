@@ -27,11 +27,19 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private static final String REFRESH_COOKIE = "lld_refresh_token";
+    private static final String ACCESS_COOKIE = "lld_access_token";
     private final AuthService authService;
     @Value("${jwt.refresh-token-expiration-ms}") private long refreshTokenExpirationMs;
     @Value("${app.cors.allowed-origins}") private String allowedOrigins;
     @Value("${app.auth.refresh-cookie-path:/auth}") private String refreshCookiePath;
     @Value("${app.auth.refresh-cookie-secure:false}") private boolean secureRefreshCookie;
+    @Value("${jwt.access-token-expiration-ms}") private long accessTokenExpirationMs;
+
+    private ResponseCookie accessCookie(String token, boolean secure) {
+        return ResponseCookie.from(ACCESS_COOKIE, token).httpOnly(true).secure(secure)
+                .sameSite("Strict").path("/")
+                .maxAge(java.time.Duration.ofMillis(accessTokenExpirationMs)).build();
+    }
 
     private ResponseCookie refreshCookie(String token, boolean secure) {
         return ResponseCookie.from(REFRESH_COOKIE, token).httpOnly(true).secure(secure)
@@ -46,10 +54,14 @@ public class AuthController {
 
     private ResponseEntity<ApiResponse<AuthResponse>> session(AuthResponse response, String message, HttpServletRequest request) {
         String refreshToken = response.getRefreshToken();
+        String accessToken = response.getAccessToken();
         response.setRefreshToken(null);
-        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE,
+        response.setAccessToken(null);
+        boolean secure = secureRefreshCookie || request.isSecure();
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").header(HttpHeaders.SET_COOKIE,
                         clearCookie("/", secureRefreshCookie || request.isSecure()).toString(),
-                        refreshCookie(refreshToken, secureRefreshCookie || request.isSecure()).toString())
+                        refreshCookie(refreshToken, secure).toString(),
+                        accessCookie(accessToken, secure).toString())
                 .body(ApiResponse.<AuthResponse>builder().message(message).result(response).build());
     }
 
@@ -101,7 +113,9 @@ public class AuthController {
         if (token != null && !token.isBlank()) authService.logout(cookieRequest(token));
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE,
                 clearCookie(refreshCookiePath, secureRefreshCookie || request.isSecure()).toString(),
-                clearCookie("/", secureRefreshCookie || request.isSecure()).toString()).body(
+                clearCookie("/", secureRefreshCookie || request.isSecure()).toString(),
+                ResponseCookie.from(ACCESS_COOKIE, "").httpOnly(true).secure(secureRefreshCookie || request.isSecure())
+                        .sameSite("Strict").path("/").maxAge(0).build().toString()).body(
                 ApiResponse.<Void>builder()
                         .message("Logged out successfully")
                         .build()
