@@ -350,7 +350,25 @@ class InterviewServiceTest {
         when(feedbackRepository.save(any())).thenAnswer(i -> { SessionFeedback f = i.getArgument(0); f.setId(UUID.randomUUID()); return f; });
         var result = service.finishSession(id, "{\"monitoring_available\":false}");
         assertEquals(BigDecimal.valueOf(82), result.getOverallScore());
+        assertEquals("GIỎI", result.getOverallRating());
         assertEquals("{\"monitoring_available\":false}", result.getIntegrityReportJson());
         assertEquals(SessionStatus.COMPLETED, session.getStatus());
+    }
+
+    @Test void strictGradeDeductsRecordedCameraPointsAndPersistsReconciliation() throws Exception {
+        session.setStrictMode(true);
+        messages.add(SessionMessage.builder().session(session).sender(MessageSender.USER).content("An actual candidate answer.").turnIndex(1).build());
+        when(aiFeignClient.finalizeInterviewFeedback(any())).thenReturn(InterviewFinalizeAiResponse.builder().status("success")
+                .data(InterviewFinalizeAiResponse.FinalizeData.builder().overallScore(BigDecimal.valueOf(82)).overallRating("Good")
+                        .technicalScore(BigDecimal.valueOf(80)).communicationScore(BigDecimal.valueOf(84)).problemSolvingScore(BigDecimal.valueOf(81))
+                        .systemDesignScore(BigDecimal.valueOf(82)).confidenceScore(BigDecimal.valueOf(83)).cultureFitScore(BigDecimal.valueOf(82)).build()).build());
+        when(feedbackRepository.save(any())).thenAnswer(i -> { SessionFeedback f = i.getArgument(0); f.setId(UUID.randomUUID()); return f; });
+        var result = service.finishSession(id, "{\"monitoring_available\":true,\"final_integrity_score\":70,\"deductions_breakdown\":{\"occlusion\":30}}");
+        assertEquals(0, BigDecimal.valueOf(52).compareTo(result.getOverallScore()));
+        assertEquals("YẾU", result.getOverallRating());
+        var scoring = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.getIntegrityReportJson()).path("score_breakdown");
+        assertEquals(82, scoring.path("content_score").asInt());
+        assertEquals(30, scoring.path("camera_deduction").asInt());
+        assertEquals(52, scoring.path("final_score").asInt());
     }
 }

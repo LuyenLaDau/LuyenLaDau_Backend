@@ -2,6 +2,7 @@ package com.luyenladau.domain.interview.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.luyenladau.common.dto.request.ai.*;
 import com.luyenladau.common.dto.request.interview.*;
@@ -267,8 +268,29 @@ public class InterviewService {
         String rubrics;
         try { rubrics = JSON.writeValueAsString(data.getRubrics()); }
         catch (Exception error) { throw new AppException(ErrorCode.AI_UNAVAILABLE); }
+        BigDecimal finalScore = data.getOverallScore();
+        if (Boolean.TRUE.equals(session.getStrictMode()) && integrityReportJson != null) {
+            try {
+                JsonNode parsed = JSON.readTree(integrityReportJson);
+                if (parsed instanceof ObjectNode report && report.path("monitoring_available").asBoolean(false)
+                        && report.path("final_integrity_score").isNumber()) {
+                    double integrity = report.path("final_integrity_score").asDouble();
+                    if (Double.isFinite(integrity) && integrity >= 0 && integrity <= 100) {
+                        BigDecimal deduction = BigDecimal.valueOf(100).subtract(BigDecimal.valueOf(integrity));
+                        finalScore = data.getOverallScore().subtract(deduction).max(BigDecimal.ZERO);
+                        ObjectNode scoring = report.putObject("score_breakdown");
+                        scoring.put("content_score", data.getOverallScore());
+                        scoring.put("camera_deduction", data.getOverallScore().subtract(finalScore));
+                        scoring.put("final_score", finalScore);
+                        integrityReportJson = JSON.writeValueAsString(report);
+                    }
+                }
+            } catch (Exception ignored) { /* Invalid monitoring data is reported as unavailable, never as a deduction. */ }
+        }
+        String finalRating = finalScore.compareTo(BigDecimal.valueOf(80)) >= 0 ? "GIỎI"
+                : finalScore.compareTo(BigDecimal.valueOf(60)) >= 0 ? "KHÁ" : "YẾU";
         var feedback = feedbackRepository.save(SessionFeedback.builder().session(session).integrityReportJson(integrityReportJson)
-                .overallScore(data.getOverallScore()).overallRating(data.getOverallRating())
+                .overallScore(finalScore).overallRating(finalRating)
                 .technicalScore(data.getTechnicalScore()).communicationScore(data.getCommunicationScore())
                 .problemSolvingScore(data.getProblemSolvingScore()).systemDesignScore(data.getSystemDesignScore())
                 .confidenceScore(data.getConfidenceScore()).cultureFitScore(data.getCultureFitScore())
