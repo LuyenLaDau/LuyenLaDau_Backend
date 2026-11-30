@@ -80,6 +80,11 @@ public enum ErrorCode {
     AI_UNAVAILABLE(3005, "AI service unavailable. No score has been generated. Please retry", HttpStatus.SERVICE_UNAVAILABLE),
     INSUFFICIENT_INTERVIEW_DATA(3006, "Answer at least one question before requesting a score", HttpStatus.UNPROCESSABLE_ENTITY),
     CV_EVALUATION_NOT_FOUND(3007, "CV evaluation not found", HttpStatus.NOT_FOUND),
+    TRIAL_ALREADY_USED(3010, "Bạn đã sử dụng lượt dùng thử này.", HttpStatus.CONFLICT),
+    TRIAL_REQUEST_CONFLICT(3011, "Yêu cầu dùng thử không khớp với nội dung đã gửi trước đó.", HttpStatus.CONFLICT),
+    TRIAL_EXPIRED(3012, "Phiên dùng thử đã hết hạn.", HttpStatus.GONE),
+    TRIAL_LIMITED(3013, "Bạn thao tác quá nhanh. Vui lòng thử lại sau.", HttpStatus.TOO_MANY_REQUESTS),
+    TRIAL_UNAVAILABLE(3014, "Chưa thể xử lý lượt dùng thử lúc này.", HttpStatus.SERVICE_UNAVAILABLE),
 
     // Question Bank
     QUESTION_NOT_FOUND(4001, "Question not found", HttpStatus.NOT_FOUND),

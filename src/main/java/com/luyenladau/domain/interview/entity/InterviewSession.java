@@ -30,6 +30,16 @@ public class InterviewSession {
 
     @Column(name = "owner_user_id")
     private Long userId;
+    @Column(name = "owner_guest_id")
+    private UUID guestId;
+    @Column(name = "trial_status", nullable = false, length = 16)
+    @Builder.Default
+    private String trialStatus = "SUCCEEDED";
+    @Column(name = "trial_input_hash", length = 64)
+    private String trialInputHash;
+    @Column(name = "trial_updated_at", nullable = false)
+    @Builder.Default
+    private Instant trialUpdatedAt = Instant.now();
 
     // Preserve legacy rows without guessing which account owned their random UUID.
     @Column(name = "user_id")

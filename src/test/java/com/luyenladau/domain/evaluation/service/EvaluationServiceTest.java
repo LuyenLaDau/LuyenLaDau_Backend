@@ -20,10 +20,11 @@ import static org.mockito.ArgumentMatchers.*;
 class EvaluationServiceTest {
     @Mock AiFeginClient ai;
     @Mock CvEvaluationRepository repository;
+    @Mock CloudinaryCvStorage cloudinaryStorage;
     EvaluationService service;
     MockMultipartFile file = new MockMultipartFile("file", "cv.pdf", "application/pdf", "%PDF-private CV".getBytes());
 
-    @BeforeEach void setup() { service = new EvaluationService(ai, repository, new ObjectMapper()); }
+    @BeforeEach void setup() { service = new EvaluationService(ai, repository, new ObjectMapper(), cloudinaryStorage); }
 
     @Test void anonymousHistoryDoesNotFallBackToEveryUsersCv() {
         assertThrows(AppException.class, () -> service.getCvEvaluationHistory(null));
@@ -70,5 +71,22 @@ class EvaluationServiceTest {
         when(repository.findByIdAndUserId(id, 42L)).thenReturn(Optional.of(existing));
         assertEquals(id.toString(), service.rateCv(file, "Backend", "SQL", null, 42L, request).getId());
         verifyNoInteractions(ai);
+    }
+
+    @Test void guestCanStoreExistingOriginalWithoutAnotherAiCall() throws Exception {
+        UUID id = UUID.randomUUID(), guest = UUID.randomUUID();
+        var evaluation = CvEvaluation.builder().id(id).guestId(guest).trialStatus("SUCCEEDED")
+                .fileName("cv.pdf").fileContent(file.getBytes()).build();
+        when(repository.findByIdAndGuestId(id, guest)).thenReturn(Optional.of(evaluation));
+        when(cloudinaryStorage.uploadTrial(eq(id), eq("cv.pdf"), any())).thenReturn(Optional.of("https://res.cloudinary.com/test/raw/authenticated/cv.pdf"));
+        assertTrue(service.storeTrialCv(id, guest));
+        assertTrue(service.storeTrialCv(id, guest));
+        verify(cloudinaryStorage, times(1)).uploadTrial(eq(id), eq("cv.pdf"), any());
+        verifyNoInteractions(ai);
+    }
+
+    @Test void foreignGuestCannotUploadAnotherGuestsOriginal() {
+        assertThrows(AppException.class, () -> service.storeTrialCv(UUID.randomUUID(), UUID.randomUUID()));
+        verifyNoInteractions(cloudinaryStorage, ai);
     }
 }

@@ -45,6 +45,10 @@ public class AiPolicyService {
         if (!users.findById(id).orElseThrow(() -> new AppException(ErrorCode.UNAUTHORIZED)).isAiEnabled())
             throw new AppException(ErrorCode.USER_AI_DISABLED);
     }
+    @Transactional(readOnly = true)
+    public void requireSystemAccess() {
+        if (!settings().isEnabled()) throw new AppException(ErrorCode.AI_SYSTEM_DISABLED);
+    }
     private User confirmActor(String password, String googleToken) {
         Long id = currentUser.requireId();
         var actor = users.lockActiveAdministrators().stream()

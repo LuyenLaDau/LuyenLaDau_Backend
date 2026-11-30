@@ -10,6 +10,8 @@ import jakarta.servlet.http.*;
 public class AiPolicyConfiguration {
     public static boolean requiresAi(String method, String path) {
         path = path.replaceFirst("^/api/", "/");
+        if (method.equals("POST") && (path.matches("/trials/cv/rate")
+                || path.matches("/trials/interviews/(?:parse-cv|start|[^/]+/(?:turns|turns/stream|finish))"))) return true;
         if (method.equals("GET")) return path.matches("/interviews/(?:[^/]+/)?ai-access") || path.equals("/evaluations/cv/presign-upload");
         return method.equals("POST") && (path.matches("/evaluations/(?:scenario-a|scenario-b|cv/rate)")
                 || path.matches("/interviews/(?:start|parse-cv|[^/]+/(?:retry|turns(?:/stream)?|finish|transcriptions))"));
@@ -23,7 +25,10 @@ public class AiPolicyConfiguration {
                         var matched = request.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
                         String path = matched == null ? request.getRequestURI().substring(request.getContextPath().length()) : matched.toString();
                         // An already-accepted stream may finish; guard its initial request only.
-                        if (request.getDispatcherType() != jakarta.servlet.DispatcherType.ASYNC && requiresAi(request.getMethod(), path)) policy.requireCurrentAccess();
+                        if (request.getDispatcherType() != jakarta.servlet.DispatcherType.ASYNC && requiresAi(request.getMethod(), path)) {
+                            if (path.startsWith("/trials/")) policy.requireSystemAccess();
+                            else policy.requireCurrentAccess();
+                        }
                         return true;
                     }
                 });

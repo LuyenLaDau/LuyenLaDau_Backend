@@ -17,4 +17,6 @@ public interface CvEvaluationRepository extends JpaRepository<CvEvaluation, UUID
     List<CvEvaluationHistoryView> findHistory(@org.springframework.data.repository.query.Param("userId") Long userId);
     java.util.Optional<CvEvaluation> findByIdAndUserId(UUID id, Long userId);
     java.util.Optional<CvEvaluation> findByRequestIdAndUserId(UUID requestId, Long userId);
+    java.util.Optional<CvEvaluation> findByGuestId(UUID guestId);
+    java.util.Optional<CvEvaluation> findByIdAndGuestId(UUID id, UUID guestId);
 }

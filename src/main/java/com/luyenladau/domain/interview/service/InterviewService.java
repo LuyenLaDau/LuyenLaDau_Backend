@@ -46,6 +46,10 @@ public class InterviewService {
         return sessionRepository.findOwnedForUpdate(id, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.INTERVIEW_NOT_FOUND));
     }
+    private InterviewSession guestLocked(UUID id, UUID guestId) {
+        return sessionRepository.findGuestOwnedForUpdate(id, guestId)
+                .orElseThrow(() -> new AppException(ErrorCode.INTERVIEW_NOT_FOUND));
+    }
 
     @Transactional
     public InterviewSessionDetailResponse startSession(StartInterviewSessionRequest request) {
@@ -71,6 +75,48 @@ public class InterviewService {
                 .language(request.getLanguage() == null ? "vi" : request.getLanguage())
                 .strictMode(Boolean.TRUE.equals(request.getStrictMode())).status(SessionStatus.IN_PROGRESS).build();
         return openSession(session, List.of());
+    }
+
+    public InterviewSessionDetailResponse startTrialSession(StartInterviewSessionRequest request, UUID guestId) {
+        if (guestId == null || request.getStartRequestId() == null) throw new AppException(ErrorCode.UNAUTHORIZED);
+        String inputHash;
+        try { inputHash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(JSON.writeValueAsBytes(request))); }
+        catch (Exception error) { throw new AppException(ErrorCode.INVALID_REQUEST); }
+        var existing = sessionRepository.findByGuestId(guestId);
+        if (existing.isPresent()) {
+            var prior = existing.get();
+            if (!request.getStartRequestId().equals(prior.getStartRequestId())) throw new AppException(ErrorCode.TRIAL_ALREADY_USED);
+            if (!inputHash.equals(prior.getTrialInputHash())) throw new AppException(ErrorCode.TRIAL_REQUEST_CONFLICT);
+            if ("SUCCEEDED".equals(prior.getTrialStatus())) return detail(prior);
+            throw new AppException(ErrorCode.TRIAL_UNAVAILABLE);
+        }
+        var persona = personaRepository.findByCode(request.getPersonaCode()).orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST));
+        String context = Objects.toString(request.getJobDescription(), "");
+        if (request.getFocusAreas() != null && !request.getFocusAreas().isEmpty()) context += "\nInterview focus: " + String.join(", ", request.getFocusAreas());
+        var session = InterviewSession.builder().guestId(guestId).startRequestId(request.getStartRequestId()).trialInputHash(inputHash)
+                .trialStatus("DISPATCHED").trialUpdatedAt(Instant.now()).persona(persona).interviewMode("chat")
+                .targetRole(request.getTargetRole() == null ? "Software Engineer" : request.getTargetRole())
+                .seniorityLevel(request.getSeniorityLevel() == null ? SeniorityLevel.FRESHER : request.getSeniorityLevel())
+                .jobDescription(context).cvMarkdown(request.getCvMarkdown()).durationMinutes(10)
+                .language(Objects.toString(request.getLanguage(), "vi")).strictMode(false).status(SessionStatus.IN_PROGRESS).build();
+        try { session = sessionRepository.saveAndFlush(session); }
+        catch (org.springframework.dao.DataIntegrityViolationException raced) { throw new AppException(ErrorCode.TRIAL_ALREADY_USED); }
+        try {
+            var detail = openSession(session, List.of());
+            session.setTrialStatus("SUCCEEDED"); session.setTrialUpdatedAt(Instant.now()); sessionRepository.save(session);
+            return detail;
+        } catch (RuntimeException error) {
+            session.setTrialStatus("UNKNOWN"); session.setTrialUpdatedAt(Instant.now()); sessionRepository.save(session);
+            throw error;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public InterviewSessionDetailResponse getTrialSessionDetail(UUID id, UUID guestId) {
+        var session = sessionRepository.findByIdAndGuestId(id, guestId)
+                .orElseThrow(() -> new AppException(ErrorCode.INTERVIEW_NOT_FOUND));
+        return detail(session);
     }
 
     @Transactional
@@ -165,6 +211,73 @@ public class InterviewService {
         });
     }
 
+    private Reservation reserveTrial(UUID sessionId, SubmitTurnRequest request, UUID guestId) {
+        return transactions.execute(status -> {
+            var session = guestLocked(sessionId, guestId);
+            UUID turnId = request.getClientTurnId();
+            if (turnId == null || request.getCandidateAnswer() == null || request.getCandidateAnswer().isBlank()
+                    || request.getCandidateAnswer().length() > 4000) throw new AppException(ErrorCode.INVALID_REQUEST);
+            var prior = messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(sessionId, turnId, MessageSender.PERSONA);
+            if (prior.isPresent()) return new Reservation(null, message(prior.get()));
+            if (session.getStatus() != SessionStatus.IN_PROGRESS || !Instant.now().isBefore(session.deadline())) throw new AppException(ErrorCode.INTERVIEW_CLOSED);
+            var history = messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId);
+            if (history.stream().anyMatch(m -> "UNKNOWN".equals(m.getDeliveryStatus())))
+                throw new AppException(ErrorCode.TRIAL_UNAVAILABLE);
+            long answerCount = history.stream().filter(m -> m.getSender() == MessageSender.USER && m.getContent() != null && !m.getContent().isBlank()).count();
+            if (answerCount >= 5) throw new AppException(ErrorCode.INTERVIEW_CLOSED);
+            if (session.getPendingTurnId() != null && session.getPendingTurnAt() != null
+                    && session.getPendingTurnAt().isAfter(Instant.now().minusSeconds(330))) throw new AppException(ErrorCode.INTERVIEW_BUSY);
+            var candidate = messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(sessionId, turnId, MessageSender.USER)
+                    .orElseGet(() -> SessionMessage.builder().session(session).sender(MessageSender.USER).clientTurnId(turnId)
+                            .turnIndex(history.stream().mapToInt(SessionMessage::getTurnIndex).max().orElse(-1) + 1).build());
+            if ("CANCELLED".equals(candidate.getDeliveryStatus()) || (candidate.getContent() != null && !candidate.getContent().equals(request.getCandidateAnswer())))
+                throw new AppException(ErrorCode.INVALID_REQUEST);
+            candidate.setContent(request.getCandidateAnswer()); candidate.setDeliveryStatus("PENDING"); messageRepository.save(candidate);
+            session.setPendingTurnId(turnId); session.setPendingTurnAt(Instant.now()); sessionRepository.save(session);
+            int remaining = Math.max(0, (int) java.time.Duration.between(Instant.now(), session.deadline()).getSeconds());
+            String phase = Boolean.TRUE.equals(session.getLastQuestionAsked()) ? "wrap_up" : remaining <= 180 ? "last_question" : "normal";
+            var payload = InterviewTurnAiRequest.builder().sessionId(sessionId.toString()).language(session.getLanguage())
+                    .persona(session.getPersona().getCode().toLowerCase(Locale.ROOT)).targetRole(session.getTargetRole())
+                    .seniorityLevel(session.getSeniorityLevel().name().toLowerCase(Locale.ROOT)).candidateAnswer(request.getCandidateAnswer())
+                    .jobDescription(session.getJobDescription()).contextDocuments(session.getCvMarkdown() == null ? List.of() : List.of(session.getCvMarkdown()))
+                    .phase(phase).remainingSeconds(remaining).history(history.stream().filter(m -> !turnId.equals(m.getClientTurnId()) && m.getContent() != null && !m.getContent().isBlank())
+                            .map(m -> TurnMessageDto.builder().sender(m.getSender().name().toLowerCase(Locale.ROOT)).content(m.getContent()).build()).toList()).build();
+            return new Reservation(payload, null);
+        });
+    }
+
+    private SessionMessageResponse completeTrial(UUID sessionId, UUID turnId, UUID guestId, String reply, String phase) {
+        if (reply == null || reply.isBlank()) throw new AppException(ErrorCode.AI_UNAVAILABLE);
+        return transactions.execute(status -> {
+            var session = guestLocked(sessionId, guestId);
+            if (!turnId.equals(session.getPendingTurnId())) throw new AppException(ErrorCode.INTERVIEW_BUSY);
+            var candidate = messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(sessionId, turnId, MessageSender.USER).orElseThrow();
+            candidate.setDeliveryStatus("COMPLETE"); messageRepository.save(candidate);
+            var response = messageRepository.save(SessionMessage.builder().session(session).sender(MessageSender.PERSONA).clientTurnId(turnId)
+                    .turnIndex(messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId).stream().mapToInt(SessionMessage::getTurnIndex).max().orElse(-1) + 1)
+                    .content(reply.trim()).phase(phase).build());
+            session.setPendingTurnId(null); session.setPendingTurnAt(null); if ("last_question".equals(phase)) session.setLastQuestionAsked(true);
+            sessionRepository.save(session); return message(response);
+        });
+    }
+
+    public SessionMessageResponse submitTrialTurn(UUID sessionId, SubmitTurnRequest request, UUID guestId) {
+        var reservation = reserveTrial(sessionId, request, guestId);
+        if (reservation.cached() != null) return reservation.cached();
+        try {
+            var response = aiFeignClient.processInterviewTurn(reservation.payload());
+            if (response == null || !"success".equals(response.getStatus())) throw new AppException(ErrorCode.AI_UNAVAILABLE);
+            return completeTrial(sessionId, request.getClientTurnId(), guestId, response.getInterviewerReply(), reservation.payload().getPhase());
+        } catch (RuntimeException error) {
+            transactions.executeWithoutResult(status -> {
+                guestLocked(sessionId, guestId);
+                messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(sessionId, request.getClientTurnId(), MessageSender.USER)
+                        .ifPresent(message -> { message.setDeliveryStatus("UNKNOWN"); messageRepository.save(message); });
+            });
+            throw new AppException(ErrorCode.AI_UNAVAILABLE);
+        }
+    }
+
     private SessionMessageResponse complete(UUID sessionId, UUID turnId, Long owner, String reply, String phase) {
         if (reply == null || reply.isBlank()) throw new AppException(ErrorCode.AI_UNAVAILABLE);
         return transactions.execute(status -> {
@@ -239,8 +352,17 @@ public class InterviewService {
 
     @Transactional
     public InterviewFeedbackResponse finishSession(UUID sessionId, String integrityReportJson) {
+        return finishSessionInternal(sessionId, integrityReportJson, currentUser.requireId(), null);
+    }
+
+    @Transactional
+    public InterviewFeedbackResponse finishTrialSession(UUID sessionId, UUID guestId) {
+        return finishSessionInternal(sessionId, null, null, guestId);
+    }
+
+    private InterviewFeedbackResponse finishSessionInternal(UUID sessionId, String integrityReportJson, Long userId, UUID guestId) {
         Instant finishedAt = Instant.now();
-        var session = locked(sessionId, currentUser.requireId());
+        var session = guestId == null ? locked(sessionId, userId) : guestLocked(sessionId, guestId);
         if (session.getStatus() == SessionStatus.ABANDONED) throw new AppException(ErrorCode.INTERVIEW_CLOSED);
         if (session.getPendingTurnId() != null) throw new AppException(ErrorCode.INTERVIEW_BUSY);
         var previous = feedbackRepository.findBySessionId(sessionId);
@@ -391,6 +513,14 @@ public class InterviewService {
     public InterviewFeedbackResponse getSessionFeedback(UUID id) {
         owned(id, currentUser.requireId());
         return mapToFeedbackResponse(feedbackRepository.findBySessionId(id)
+                .orElseThrow(() -> new AppException(ErrorCode.INTERVIEW_FEEDBACK_NOT_FOUND)));
+    }
+
+    @Transactional(readOnly = true)
+    public InterviewFeedbackResponse getTrialSessionFeedback(UUID id, UUID guestId) {
+        var session = sessionRepository.findByIdAndGuestId(id, guestId)
+                .orElseThrow(() -> new AppException(ErrorCode.INTERVIEW_NOT_FOUND));
+        return mapToFeedbackResponse(feedbackRepository.findBySessionId(session.getId())
                 .orElseThrow(() -> new AppException(ErrorCode.INTERVIEW_FEEDBACK_NOT_FOUND)));
     }
 
