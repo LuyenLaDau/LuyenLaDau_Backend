@@ -72,6 +72,49 @@ class InterviewServiceTest {
 
     SubmitTurnRequest turn() { return SubmitTurnRequest.builder().clientTurnId(UUID.randomUUID()).candidateAnswer("A B-tree index speeds up indexed lookups.").build(); }
 
+    @Test void cvParserRejectionIsReturnedAsAFileErrorInsteadOfAnAiOutage() {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "cv.pdf", "application/pdf", "test".getBytes());
+        when(aiFeignClient.parseCv(file)).thenReturn(CvParseAiResponse.builder()
+                .status("error").message("CV cannot be parsed").build());
+        var result = service.parseCv(file);
+        assertEquals("error", result.getStatus());
+        assertTrue(result.getMessage().contains("CV"));
+        assertFalse(result.getMessage().contains("AI service unavailable"));
+    }
+
+    @Test void cvParserSuccessRequiresNonemptyExtractedText() {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "cv.pdf", "application/pdf", "test".getBytes());
+        when(aiFeignClient.parseCv(file)).thenReturn(CvParseAiResponse.builder().status("success").markdownText("  ").build());
+        assertThrows(AppException.class, () -> service.parseCv(file));
+    }
+
+    @Test void cvParserTransportFailureRemainsAnAiAvailabilityError() {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "cv.pdf", "application/pdf", "test".getBytes());
+        when(aiFeignClient.parseCv(file)).thenThrow(new RuntimeException("upstream transport failure"));
+        assertEquals(ErrorCode.AI_UNAVAILABLE, assertThrows(AppException.class, () -> service.parseCv(file)).getErrorCode());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void trialSixthAnswerIsAllowedOnlyInTestMode(boolean enabled) {
+        UUID guest = UUID.randomUUID();
+        session.setUserId(null); session.setGuestId(guest);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "trialTestMode", enabled);
+        when(sessionRepository.findGuestOwnedForUpdate(id, guest)).thenReturn(Optional.of(session));
+        for (int index = 1; index <= 5; index++) messages.add(SessionMessage.builder()
+                .id((long) index + 1).session(session).sender(MessageSender.USER).turnIndex(index)
+                .content("Previous answer").deliveryStatus("COMPLETE").build());
+        if (enabled) {
+            when(aiFeignClient.processInterviewTurn(any())).thenReturn(InterviewTurnAiResponse.builder()
+                    .status("success").interviewerReply("Next question?").build());
+            assertEquals("Next question?", service.submitTrialTurn(id, turn(), guest).getContent());
+        } else {
+            assertEquals(ErrorCode.INTERVIEW_CLOSED, assertThrows(AppException.class,
+                    () -> service.submitTrialTurn(id, turn(), guest)).getErrorCode());
+            verifyNoInteractions(aiFeignClient);
+        }
+    }
+
     @Test void foreignSessionIsNotReadable() {
         assertThrows(AppException.class, () -> service.getSessionDetail(UUID.randomUUID()));
         verifyNoInteractions(aiFeignClient);
@@ -353,6 +396,30 @@ class InterviewServiceTest {
         assertEquals("GIỎI", result.getOverallRating());
         assertEquals("{\"monitoring_available\":false}", result.getIntegrityReportJson());
         assertEquals(SessionStatus.COMPLETED, session.getStatus());
+    }
+
+    @Test void guestCanFinishSaveAndReloadFeedbackWithoutAnAccount() {
+        UUID guest = UUID.randomUUID();
+        session.setUserId(null); session.setGuestId(guest);
+        when(sessionRepository.findGuestOwnedForUpdate(id, guest)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdAndGuestId(id, guest)).thenReturn(Optional.of(session));
+        messages.add(SessionMessage.builder().session(session).sender(MessageSender.USER).content("My trial interview answer.").turnIndex(1).build());
+        when(aiFeignClient.finalizeInterviewFeedback(any())).thenReturn(InterviewFinalizeAiResponse.builder().status("success")
+                .data(InterviewFinalizeAiResponse.FinalizeData.builder().overallScore(BigDecimal.valueOf(82))
+                        .technicalScore(BigDecimal.valueOf(80)).communicationScore(BigDecimal.valueOf(84)).problemSolvingScore(BigDecimal.valueOf(81))
+                        .systemDesignScore(BigDecimal.valueOf(82)).confidenceScore(BigDecimal.valueOf(83)).cultureFitScore(BigDecimal.valueOf(82)).build()).build());
+        var stored = new java.util.concurrent.atomic.AtomicReference<SessionFeedback>();
+        when(feedbackRepository.findBySessionId(id)).thenAnswer(i -> Optional.ofNullable(stored.get()));
+        when(feedbackRepository.save(any())).thenAnswer(i -> {
+            SessionFeedback saved = i.getArgument(0); saved.setId(UUID.randomUUID()); stored.set(saved); return saved;
+        });
+        var result = service.finishTrialSession(id, guest);
+        assertEquals(SessionStatus.COMPLETED, session.getStatus());
+        assertNull(session.getUserId()); assertEquals(guest, session.getGuestId());
+        assertEquals(result.getFeedbackId(), service.getTrialSessionFeedback(id, guest).getFeedbackId());
+        assertEquals(result.getFeedbackId(), service.finishTrialSession(id, guest).getFeedbackId());
+        verify(aiFeignClient, times(1)).finalizeInterviewFeedback(any());
+        verifyNoInteractions(currentUser);
     }
 
     @Test void strictGradeDeductsRecordedCameraPointsAndPersistsReconciliation() throws Exception {

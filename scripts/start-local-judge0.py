@@ -74,7 +74,11 @@ if changes:
 
 env = dict(os.environ)
 env.update({key: values[key] for key in ['JUDGE0_AUTH_TOKEN', 'JUDGE0_POSTGRES_PASSWORD', 'JUDGE0_REDIS_PASSWORD']})
-subprocess.run(['docker', 'compose', '-p', project, '-f', 'docker-compose.judge0.yml', 'up', '-d', '--wait', '--wait-timeout', '120'],
+cgroup_version = subprocess.check_output(['docker', 'info', '--format', '{{.CgroupVersion}}'], text=True).strip()
+compose = ['docker', 'compose', '-p', project, '-f', 'docker-compose.judge0.yml']
+if cgroup_version == '2':
+    compose += ['-f', 'docker-compose.judge0-cgroup2.yml']
+subprocess.run(compose + ['up', '-d', '--build', '--wait', '--wait-timeout', '120'],
                cwd=root, env=env, check=True)
 deadline = time.monotonic() + 90
 while True:
@@ -86,4 +90,5 @@ while True:
     except (urllib.error.URLError, http.client.HTTPException, OSError):
         if time.monotonic() >= deadline: raise SystemExit('Judge0 API did not become ready; inspect service logs.')
         time.sleep(1)
-print('Local Judge0 authenticated API is ready at http://localhost:2358; data volumes retained.')
+subprocess.run([os.sys.executable, str(root / 'scripts' / 'check-local-judge0.py')], cwd=root, check=True)
+print('Local Judge0 authenticated API and sandbox checks passed; data volumes retained.')

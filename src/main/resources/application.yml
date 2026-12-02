@@ -98,6 +98,8 @@ ai:
 
 # CORS Configuration
 app:
+  trials:
+    test-mode: ${TRIAL_TEST_MODE:false}
   frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
   auth:
     refresh-cookie-secure: ${AUTH_COOKIE_SECURE:${APP_AUTH_REFRESH_COOKIE_SECURE:false}}

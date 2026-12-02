@@ -1,0 +1,9 @@
+# Docker Desktop / Linux cgroup v2 only. Production cgroup v1 uses the base file.
+# docker compose -f docker-compose.judge0.yml -f docker-compose.judge0-cgroup2.yml up -d --build
+services:
+  judge0-workers:
+    image: lld-judge0-cgroup2:1.13.1-isolate2.2
+    build:
+      context: ./deploy/judge0-cgroup2
+    cgroup: private
+    entrypoint: ["/bin/bash", "/cgroup2-entrypoint.sh"]

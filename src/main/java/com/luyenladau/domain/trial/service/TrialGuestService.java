@@ -23,12 +23,15 @@ public class TrialGuestService {
     private final JdbcTemplate jdbc;
     private final com.luyenladau.config.RedisRateLimiter limits;
     @Value("${ai.service.api-key}") private String secret;
+    @Value("${app.trials.test-mode:false}") private boolean testMode;
+
+    public boolean isTestMode() { return testMode; }
 
     public record FeatureStatus(String status, UUID resultId) {}
-    public record Status(FeatureStatus cvReview, FeatureStatus mockInterview) {}
+    public record Status(FeatureStatus cvReview, FeatureStatus mockInterview, boolean testMode) {}
 
     public String issue(String remoteAddress) {
-        if (limits.check("trial-bootstrap", remoteAddress, 5, java.time.Duration.ofHours(1)) > 0)
+        if (!testMode && limits.check("trial-bootstrap", remoteAddress, 5, java.time.Duration.ofHours(1)) > 0)
             throw new AppException(ErrorCode.AUTH_RATE_LIMITED);
         String payload = UUID.randomUUID() + "." + (Instant.now().getEpochSecond() + COOKIE_TTL_SECONDS);
         return payload + "." + sign(payload);
@@ -49,11 +52,12 @@ public class TrialGuestService {
     }
 
     public Status status(UUID guestId) {
-        return new Status(featureStatus("cv_evaluations", guestId), featureStatus("interview_sessions", guestId));
+        return new Status(featureStatus("cv_evaluations", guestId), featureStatus("interview_sessions", guestId), testMode);
     }
 
     public void admitCv(String ip) { admit("trial-cv", ip, 3, java.time.Duration.ofHours(1), 50, java.time.Duration.ofDays(1)); }
     public void admitStorage(UUID guestId, String ip) {
+        if (testMode) return;
         if (limits.check("trial-storage-guest", guestId.toString(), 5, java.time.Duration.ofHours(1)) > 0)
             throw new AppException(ErrorCode.TRIAL_LIMITED);
         admit("trial-storage", ip, 10, java.time.Duration.ofHours(1), 100, java.time.Duration.ofDays(1));
@@ -61,11 +65,13 @@ public class TrialGuestService {
     public void admitInterview(String ip) { admit("trial-interview-start", ip, 3, java.time.Duration.ofHours(1), 50, java.time.Duration.ofDays(1)); }
     public void admitInterviewTurn(String ip) { admit("trial-interview-turn", ip, 12, java.time.Duration.ofHours(1), 300, java.time.Duration.ofDays(1)); }
     public void admitParse(UUID guestId, String ip) {
+        if (testMode) return;
         if (limits.check("trial-parse-guest", guestId.toString(), 1, java.time.Duration.ofDays(180)) > 0)
             throw new AppException(ErrorCode.TRIAL_ALREADY_USED);
         admit("trial-parse-ip", ip, 5, java.time.Duration.ofHours(1), 100, java.time.Duration.ofDays(1));
     }
     private void admit(String bucket, String ip, int limit, java.time.Duration window, int globalLimit, java.time.Duration globalWindow) {
+        if (testMode) return;
         if (limits.check(bucket + "-ip", ip, limit, window) > 0
                 || limits.check(bucket + "-global", "all", globalLimit, globalWindow) > 0)
             throw new AppException(ErrorCode.TRIAL_LIMITED);

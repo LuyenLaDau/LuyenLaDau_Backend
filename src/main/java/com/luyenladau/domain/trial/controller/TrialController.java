@@ -34,10 +34,11 @@ public class TrialController {
     private final EvaluationService evaluations;
     private final InterviewService interviews;
     @Value("${app.cors.allowed-origins}") private String allowedOrigins;
-    @Value("${app.trials.cookie-secure:true}") private boolean secureCookie;
+    @Value("${app.trials.cookie-secure:${app.auth.refresh-cookie-secure:false}}") private boolean secureCookie;
 
     @PostMapping("/guest")
-    public ApiResponse<Map<String, String>> bootstrap(HttpServletRequest request, HttpServletResponse response) {
+    public ApiResponse<Map<String, String>> bootstrap(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(defaultValue = "false") boolean newAttempt) {
         String origin = request.getHeader("Origin");
         if (origin == null || Arrays.stream(allowedOrigins.split(",")).map(String::trim).noneMatch(origin::equals))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
@@ -46,6 +47,8 @@ public class TrialController {
         String token;
         try { token = existing == null ? null : existing.getValue(); if (token != null) guests.requireGuest(token); }
         catch (RuntimeException invalid) { token = null; }
+        // Explicit setup requests may start a fresh test; room/result reloads keep their identity.
+        if (guests.isTestMode() && newAttempt) token = null;
         if (token == null) token = guests.issue(request.getRemoteAddr());
         var cookie = new Cookie(TrialGuestService.COOKIE_NAME, token);
         cookie.setHttpOnly(true); cookie.setSecure(secureCookie); cookie.setPath("/trials");

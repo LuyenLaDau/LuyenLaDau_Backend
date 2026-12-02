@@ -26,7 +26,10 @@ import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class InterviewService {
+    @org.springframework.beans.factory.annotation.Value("${app.trials.test-mode:false}")
+    private boolean trialTestMode;
     private static final ObjectMapper JSON = new ObjectMapper();
     private final InterviewSessionRepository sessionRepository;
     private final SessionMessageRepository messageRepository;
@@ -219,12 +222,16 @@ public class InterviewService {
                     || request.getCandidateAnswer().length() > 4000) throw new AppException(ErrorCode.INVALID_REQUEST);
             var prior = messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(sessionId, turnId, MessageSender.PERSONA);
             if (prior.isPresent()) return new Reservation(null, message(prior.get()));
-            if (session.getStatus() != SessionStatus.IN_PROGRESS || !Instant.now().isBefore(session.deadline())) throw new AppException(ErrorCode.INTERVIEW_CLOSED);
+            if (session.getStatus() != SessionStatus.IN_PROGRESS || !Instant.now().isBefore(session.deadline())) {
+                log.info("Trial interview stopped: sessionId={}, status={}, deadline={}, reason={}", sessionId,
+                        session.getStatus(), session.deadline(), Instant.now().isBefore(session.deadline()) ? "session_closed" : "time_limit_reached");
+                throw new AppException(ErrorCode.INTERVIEW_CLOSED);
+            }
             var history = messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId);
             if (history.stream().anyMatch(m -> "UNKNOWN".equals(m.getDeliveryStatus())))
                 throw new AppException(ErrorCode.TRIAL_UNAVAILABLE);
             long answerCount = history.stream().filter(m -> m.getSender() == MessageSender.USER && m.getContent() != null && !m.getContent().isBlank()).count();
-            if (answerCount >= 5) throw new AppException(ErrorCode.INTERVIEW_CLOSED);
+            if (!trialTestMode && answerCount >= 5) throw new AppException(ErrorCode.INTERVIEW_CLOSED);
             if (session.getPendingTurnId() != null && session.getPendingTurnAt() != null
                     && session.getPendingTurnAt().isAfter(Instant.now().minusSeconds(330))) throw new AppException(ErrorCode.INTERVIEW_BUSY);
             var candidate = messageRepository.findFirstBySessionIdAndClientTurnIdAndSender(sessionId, turnId, MessageSender.USER)
@@ -367,6 +374,9 @@ public class InterviewService {
         if (session.getPendingTurnId() != null) throw new AppException(ErrorCode.INTERVIEW_BUSY);
         var previous = feedbackRepository.findBySessionId(sessionId);
         if (previous.isPresent()) return mapToFeedbackResponse(previous.get());
+        if (guestId != null && !finishedAt.isBefore(session.deadline())) {
+            log.info("Trial interview time limit reached: sessionId={}, deadline={}, action=finalize_feedback", sessionId, session.deadline());
+        }
         var history = messageRepository.findBySessionIdOrderByTurnIndexAsc(sessionId);
         if (history.stream().noneMatch(m -> m.getSender() == MessageSender.USER && m.getContent().trim().length() >= 5)) {
             throw new AppException(ErrorCode.INSUFFICIENT_INTERVIEW_DATA);
@@ -567,10 +577,28 @@ public class InterviewService {
 
     public CvParseAiResponse parseCv(MultipartFile file) {
         if (file.isEmpty() || file.getSize() > 10L * 1024 * 1024) throw new AppException(ErrorCode.INVALID_REQUEST);
+        CvParseAiResponse result;
         try {
-            var result = aiFeignClient.parseCv(file);
-            if (result == null || !"success".equals(result.getStatus())) throw new AppException(ErrorCode.AI_UNAVAILABLE);
-            return result;
-        } catch (Exception error) { throw new AppException(ErrorCode.AI_UNAVAILABLE); }
+            result = aiFeignClient.parseCv(file);
+        } catch (Exception error) {
+            log.warn("Interview CV parsing request failed: upstreamStatus={}, exception={}, cause={}, bytes={}",
+                    error instanceof feign.FeignException upstream ? upstream.status() : null,
+                    error.getClass().getSimpleName(), error.getCause() == null ? "none" : error.getCause().getClass().getSimpleName(), file.getSize());
+            throw new AppException(ErrorCode.AI_UNAVAILABLE);
+        }
+        if (result != null && "error".equalsIgnoreCase(result.getStatus())) {
+            log.info("Interview CV parser rejected document: status=error, bytes={}", file.getSize());
+            String message = result.getMessage();
+            if (message == null || message.isBlank() || "CV cannot be parsed".equals(message)) {
+                message = "Không đọc được nội dung CV. Vui lòng dùng PDF có thể chọn/sao chép chữ hoặc file DOCX hợp lệ.";
+            }
+            return CvParseAiResponse.builder().status("error").message(message).build();
+        }
+        if (result == null || !result.isSuccess()) {
+            log.warn("Interview CV parser returned an invalid response: status={}, hasText={}",
+                    result == null ? "missing" : result.getStatus(), result != null && result.getMarkdownText() != null && !result.getMarkdownText().isBlank());
+            throw new AppException(ErrorCode.AI_UNAVAILABLE);
+        }
+        return result;
     }
 }
