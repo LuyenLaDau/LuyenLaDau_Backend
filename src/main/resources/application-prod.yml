@@ -50,6 +50,8 @@ management:
     mail:
       enabled: false
 app:
+  trials:
+    test-mode: false
   auth:
     refresh-cookie-path: ${APP_AUTH_REFRESH_COOKIE_PATH:/api/auth}
     refresh-cookie-secure: true

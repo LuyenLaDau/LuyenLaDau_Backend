@@ -12,6 +12,8 @@ public class ProductionConfigurationGuard {
         String cors = environment.getProperty("app.cors.allowed-origins", "");
         if (cors.isBlank() || java.util.Arrays.stream(cors.split(",")).anyMatch(origin -> !origin.trim().startsWith("https://") || origin.contains("*")))
             throw new IllegalStateException("Production CORS must list exact HTTPS origins");
+        if (!environment.getProperty("app.auth.refresh-cookie-secure", Boolean.class, false))
+            throw new IllegalStateException("Production auth cookies must be Secure");
         String user = environment.getProperty("spring.datasource.username", "");
         if (user.isBlank() || "postgres".equals(user)) throw new IllegalStateException("Use a dedicated runtime database account");
         if (!"validate".equals(environment.getProperty("spring.jpa.hibernate.ddl-auto"))) throw new IllegalStateException("Production schema must be managed with versioned migrations");

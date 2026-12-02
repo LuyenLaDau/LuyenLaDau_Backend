@@ -68,6 +68,17 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/guest").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/trials/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/cv/rate").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/cv/{id}/storage").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/trials/cv/{id}", "/trials/cv/{id}/document").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/interviews/start").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/interviews/parse-cv").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/trials/interviews/{sessionId}").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/interviews/{sessionId}/turns").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/trials/interviews/{sessionId}/finish").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/trials/interviews/{sessionId}/feedback").permitAll()
                         // Service-to-service media checks authenticate the internal key in their controller.
                         .requestMatchers(HttpMethod.GET, "/internal/ai-access/{owner}").permitAll()
                         // Reading the question bank is public; every mutation requires ADMIN.
