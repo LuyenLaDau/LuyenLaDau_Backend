@@ -31,6 +31,26 @@ class InterviewAttemptsPersistenceTest {
     @Autowired InterviewSessionRepository sessions;
     @Autowired SessionFeedbackRepository feedback;
 
+    @Test void trialSessionCanReferenceExistingDetachedPersonaWithoutUpdatingTheCatalog() {
+        var persona = em.persistAndFlush(Persona.builder().code("TRIAL_LEAD").name("Original name").build());
+        Integer personaId = persona.getId();
+        em.clear(); // Production has no Open EntityManager in View across repository calls.
+        persona.setName("Detached stale value");
+
+        var session = sessions.saveAndFlush(InterviewSession.builder().guestId(java.util.UUID.randomUUID())
+                .startRequestId(java.util.UUID.randomUUID()).persona(persona).targetRole("Backend").build());
+        var sessionId = session.getId();
+        em.clear();
+        assertEquals(personaId, sessions.findById(sessionId).orElseThrow().getPersona().getId());
+        assertEquals("Original name", em.find(Persona.class, personaId).getName());
+        em.clear();
+        session.setTargetRole("Updated role");
+        sessions.saveAndFlush(session);
+        em.clear();
+        assertEquals("Updated role", sessions.findById(sessionId).orElseThrow().getTargetRole());
+        assertEquals("Original name", em.find(Persona.class, personaId).getName());
+    }
+
     @Test void paginatedSummaryIncludesOnlyOwnerAndActualFeedbackWithoutDuplicatingRetrySource() {
         var owner = em.persist(User.builder().username("owner").email("owner@example.test").role(Role.USER).authProvider(AuthProvider.LOCAL).build());
         var other = em.persist(User.builder().username("other").email("other@example.test").role(Role.USER).authProvider(AuthProvider.LOCAL).build());

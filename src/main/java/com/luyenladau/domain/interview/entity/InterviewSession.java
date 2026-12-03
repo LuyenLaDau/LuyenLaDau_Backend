@@ -67,7 +67,8 @@ public class InterviewSession {
         return startedAt.plusSeconds((durationMinutes != null ? durationMinutes : 15) * 60L);
     }
 
-    @ManyToOne(fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    // Personas are shared catalog entries; saving a session must not persist or merge them.
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "persona_id", nullable = false)
     private Persona persona;
 
