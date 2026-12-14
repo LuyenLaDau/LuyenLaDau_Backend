@@ -85,8 +85,10 @@ public class AuthService {
                 user = locked(byEmail.get().getId());
                 if (user.getGoogleId() != null && !subject.equals(user.getGoogleId())) throw new AppException(ErrorCode.GOOGLE_ACCOUNT_CONFLICT);
                 if (user.getGoogleId() == null) {
-                    if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) throw new AppException(ErrorCode.GOOGLE_LINK_REQUIRED);
-                    if (user.getPassword() == null || !passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+                    if (!canLinkGoogleWithoutPassword(user, payload)) {
+                        if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) throw new AppException(ErrorCode.GOOGLE_LINK_REQUIRED);
+                        if (user.getPassword() == null || !passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+                    }
                     user.setGoogleId(subject);
                 }
             } else {
@@ -101,6 +103,16 @@ public class AuthService {
         user.setLastLoginAt(java.time.Instant.now());
         user = userRepository.save(user);
         return issueSession(user);
+    }
+
+    private boolean canLinkGoogleWithoutPassword(User user, GoogleIdToken.Payload payload) {
+        // Keep password proof for unverified local registrations: their password
+        // may have been chosen by someone who does not own the email address.
+        if (!user.isEmailVerified() || user.isRegistrationPending()) return false;
+        // A verified Google token proves current email ownership for Gmail and
+        // Google Workspace. Third-party Google account emails need extra proof.
+        return normalizeEmail(payload.getEmail()).endsWith("@gmail.com")
+                || (payload.getHostedDomain() != null && !payload.getHostedDomain().isBlank());
     }
 
     public GoogleIdToken.Payload verifiedGoogle(String idToken) {

@@ -113,9 +113,18 @@ public class EvaluationService {
         }
         CvRateAiResponse aiResponse;
         try { aiResponse = aiFeginClient.rateCv(file, targetRole, jobDescription); }
-        catch (Exception error) { throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE); }
+        catch (Exception error) {
+            log.warn("CV evaluation request failed: upstreamStatus={}, exception={}",
+                    error instanceof feign.FeignException upstream ? upstream.status() : null, error.getClass().getSimpleName());
+            throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE);
+        }
         if (aiResponse == null || !"success".equalsIgnoreCase(aiResponse.getStatus()) || aiResponse.getData() == null) {
-            String msg = (aiResponse != null && aiResponse.getMessage() != null) ? aiResponse.getMessage() : "Lỗi khi AI phân tích CV";
+            String reason = aiResponse == null ? null : aiResponse.getErrorCode();
+            if ("CV_INVALID_DOCUMENT".equals(reason))
+                throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.CV_INVALID_DOCUMENT);
+            if ("CV_TEXT_UNREADABLE".equals(reason))
+                throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.CV_TEXT_UNREADABLE);
+            log.warn("CV evaluation did not produce a result: hasResponse={}, hasData={}", aiResponse != null, aiResponse != null && aiResponse.getData() != null);
             throw new com.luyenladau.common.exception.AppException(com.luyenladau.common.exception.ErrorCode.AI_UNAVAILABLE);
         }
 

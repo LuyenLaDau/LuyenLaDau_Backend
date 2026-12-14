@@ -3,6 +3,7 @@ package com.luyenladau.domain.evaluation.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.luyenladau.common.dto.resposne.ai.CvRateAiResponse;
 import com.luyenladau.common.exception.AppException;
+import com.luyenladau.common.exception.ErrorCode;
 import com.luyenladau.domain.evaluation.entity.CvEvaluation;
 import com.luyenladau.domain.evaluation.repository.CvEvaluationRepository;
 import com.luyenladau.integration.ai.client.AiFeginClient;
@@ -50,6 +51,25 @@ class EvaluationServiceTest {
         when(ai.rateCv(any(), any(), any())).thenReturn(CvRateAiResponse.builder().status("success")
                 .data(CvRateAiResponse.CvRateData.builder().totalScore(75.0).build()).build());
         assertThrows(AppException.class, () -> service.rateCv(file, "Backend", "SQL", 42L));
+        verify(repository, never()).save(any());
+    }
+    @Test void documentErrorsRemainDistinctFromUnavailableAiAndNeverSaveScores() throws Exception {
+        for (String reason : List.of("CV_INVALID_DOCUMENT", "CV_TEXT_UNREADABLE")) {
+            var response = new ObjectMapper().readValue("{\"status\":\"error\",\"error_code\":\"" + reason
+                    + "\",\"message\":\"private upstream detail\"}", CvRateAiResponse.class);
+            when(ai.rateCv(any(), any(), any())).thenReturn(response);
+            var failure = assertThrows(AppException.class, () -> service.rateCv(file, "Backend", "SQL", 42L));
+            assertEquals(ErrorCode.valueOf(reason), failure.getErrorCode());
+            assertEquals(422, failure.getErrorCode().getStatusCode().value());
+            assertFalse(failure.getMessage().contains("private upstream detail"));
+        }
+        verify(repository, never()).save(any());
+    }
+    @Test void inferenceErrorsRemainUnavailableInsteadOfBecomingDocumentErrors() {
+        when(ai.rateCv(any(), any(), any())).thenReturn(CvRateAiResponse.builder().status("error")
+                .errorCode("CV_GRADING_FAILED").message("private upstream detail").build());
+        assertEquals(ErrorCode.AI_UNAVAILABLE, assertThrows(AppException.class,
+                () -> service.rateCv(file, "Backend", "SQL", 42L)).getErrorCode());
         verify(repository, never()).save(any());
     }
     @Test void storesPrivateOriginalAndIgnoresCallerHostedUrl() throws Exception {

@@ -10,6 +10,8 @@ import com.luyenladau.domain.auth.entity.AccountEmailJob.Purpose;
 import com.luyenladau.domain.auth.repository.*;
 import com.luyenladau.domain.auth.service.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.ReturnedMessage;
@@ -188,7 +190,50 @@ class AccountPersistenceTest {
         start.await(); try { accounts.resetPassword(new AccountRequests.ResetPassword(user.getEmail(), token, password)); return 1; }
         catch (AppException error) { assertEquals(ErrorCode.INVALID_PASSWORD_RESET_OTP, error.getErrorCode()); return 0; }
     }
-    @Test void emailCollisionRequiresPasswordBeforeLinkingAndKeepsExistingUser() {
+    @ParameterizedTest
+    @ValueSource(strings = {"owner@gmail.com", "owner@company.test"})
+    void verifiedEmailRegistrationCanSignInWithAuthoritativeGoogleWithoutPassword(String email) {
+        auth.register(RegisterRequest.builder().username("registered_owner").email(email).password("Password123!").build());
+        var local = users.findByEmail(email).orElseThrow();
+        String passwordHash = local.getPassword();
+        accounts.requestVerificationCode(email);
+        deliver(jobs.findAll().getFirst().getId());
+        accounts.verifyEmail(new AccountRequests.EmailOtp(email, deliveredToken));
+        assertEquals(local.getId(), auth.login(LoginRequest.builder().identifier(email).password("Password123!").build()).getUserId());
+
+        var payload = new GoogleIdToken.Payload();
+        payload.setEmail(" " + email.toUpperCase(java.util.Locale.ROOT) + " "); payload.setEmailVerified(true);
+        payload.setSubject("registered-google-owner"); payload.set("name", "Different Google Name");
+        if (email.endsWith("@company.test")) payload.setHostedDomain("company.test");
+        when(google.verifyIdToken(anyString())).thenReturn(payload);
+        var session = auth.googleLogin(googleRequest(null));
+
+        assertEquals(local.getId(), session.getUserId()); assertEquals("registered_owner", session.getUsername());
+        assertEquals("BOTH", session.getAuthProvider()); assertTrue(session.getHasPassword()); assertTrue(session.getGoogleLinked());
+        var saved = users.findById(local.getId()).orElseThrow();
+        assertEquals(passwordHash, saved.getPassword()); assertEquals("registered-google-owner", saved.getGoogleId());
+        assertEquals(email, saved.getEmail()); assertEquals(2, users.count());
+        assertTrue(jwt.isTokenValid(session.getAccessToken(), new AccountPrincipal(saved)));
+        assertEquals(local.getId(), auth.googleLogin(googleRequest(null)).getUserId());
+        payload.setSubject("different-google-owner");
+        expectCode(ErrorCode.GOOGLE_ACCOUNT_CONFLICT, () -> auth.googleLogin(googleRequest(null)));
+        assertEquals("registered-google-owner", users.findById(local.getId()).orElseThrow().getGoogleId());
+        assertEquals(local.getId(), auth.login(LoginRequest.builder().identifier("registered_owner").password("Password123!").build()).getUserId());
+    }
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void unverifiedLocalGmailStillRequiresPasswordProofBeforeGoogleCanLink(boolean pending) {
+        user.setEmail("owner@gmail.com"); user.setEmailVerified(false); user.setRegistrationPending(pending); users.save(user);
+        var payload = new GoogleIdToken.Payload();
+        payload.setEmail("owner@gmail.com"); payload.setEmailVerified(true); payload.setSubject("google-owner");
+        when(google.verifyIdToken(anyString())).thenReturn(payload);
+        expectCode(ErrorCode.GOOGLE_LINK_REQUIRED, () -> auth.googleLogin(googleRequest(null)));
+        var saved = users.findById(user.getId()).orElseThrow();
+        assertNull(saved.getGoogleId()); assertFalse(saved.isEmailVerified()); assertEquals(pending, saved.isRegistrationPending());
+        assertEquals(0, tokens.count());
+    }
+    @Test void thirdPartyGoogleEmailRequiresPasswordBeforeLinkingAndKeepsExistingUser() {
+        user.setEmailVerified(true); users.save(user);
         googleIdentity(true, "google-owner"); expectCode(ErrorCode.GOOGLE_LINK_REQUIRED, () -> auth.googleLogin(googleRequest(null)));
         assertNull(users.findById(user.getId()).orElseThrow().getGoogleId());
         expectCode(ErrorCode.INVALID_CREDENTIALS, () -> auth.googleLogin(googleRequest("wrong")));
@@ -219,6 +264,32 @@ class AccountPersistenceTest {
         assertFalse(jwt.isTokenValid(old.getAccessToken(), principal)); assertTrue(jwt.isTokenValid(current.getAccessToken(), principal)); assertEquals(1, tokens.count());
         accounts.logoutAll(user.getId()); assertEquals(0, tokens.count());
         assertFalse(jwt.isTokenValid(current.getAccessToken(), new AccountPrincipal(users.findById(user.getId()).orElseThrow())));
+    }
+    @Test void logoutAllRevokesPasswordAndGoogleSessionsWithoutAffectingOtherAccountsOrFutureLogins() {
+        user.setGoogleId("google-owner"); user.setAuthProvider(AuthProvider.BOTH); users.save(user);
+        googleIdentity(true, "google-owner");
+        var sessions = java.util.List.of(auth.login(login("Password123!")),
+                auth.login(LoginRequest.builder().identifier("owner").password("Password123!").build()),
+                auth.googleLogin(googleRequest(null)));
+        var other = users.save(User.builder().username("other").email("other@example.test")
+                .password(encoder.encode("Password123!")).role(Role.USER).authProvider(AuthProvider.LOCAL).build());
+        var otherSession = auth.login(LoginRequest.builder().identifier("other").password("Password123!").build());
+        assertEquals(4, tokens.count());
+
+        accounts.logoutAll(user.getId());
+
+        var principal = new AccountPrincipal(users.findById(user.getId()).orElseThrow());
+        for (var session : sessions) {
+            assertFalse(jwt.isTokenValid(session.getAccessToken(), principal));
+            expectCode(ErrorCode.REFRESH_TOKEN_NOT_FOUND, () -> auth.refreshToken(
+                    RefreshTokenRequest.builder().refreshToken(session.getRefreshToken()).build()));
+        }
+        assertEquals(1, tokens.count());
+        assertTrue(jwt.isTokenValid(otherSession.getAccessToken(), new AccountPrincipal(other)));
+        assertEquals(other.getId(), auth.refreshToken(RefreshTokenRequest.builder().refreshToken(otherSession.getRefreshToken()).build()).getUserId());
+        var newSession = auth.login(login("Password123!"));
+        assertTrue(jwt.isTokenValid(newSession.getAccessToken(), principal));
+        assertEquals(user.getId(), auth.googleLogin(googleRequest(null)).getUserId());
     }
     @Test void authenticatedGoogleOnlyUserCanSetPasswordDirectlyWithoutMail() {
         user.setGoogleId("google-owner"); user.setPassword(null); user.setAuthProvider(AuthProvider.GOOGLE); user.setEmailVerified(true); users.save(user);

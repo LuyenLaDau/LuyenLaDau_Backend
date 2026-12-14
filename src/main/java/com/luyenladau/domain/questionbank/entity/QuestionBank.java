@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -26,9 +27,10 @@ public class QuestionBank {
     private UUID id;
     @Column(unique = true, length = 64) private String fingerprint;
     @Enumerated(EnumType.STRING) @Builder.Default
-    @Column(nullable = false, columnDefinition = "varchar(20) default 'PUBLISHED'")
+    @Column(nullable = false, length = 20)
+    @ColumnDefault("'PUBLISHED'")
     private com.luyenladau.common.enums.ContentStatus status = com.luyenladau.common.enums.ContentStatus.PUBLISHED;
-    @Version @Builder.Default @Column(nullable = false, columnDefinition = "bigint default 0") private Long version = 0L;
+    @Version @Builder.Default @Column(nullable = false) @ColumnDefault("0") private Long version = 0L;
 
     @Column(nullable = false, length = 100)
     private String category;

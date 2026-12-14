@@ -18,6 +18,8 @@ public class CvRateAiResponse {
     private String status;
     private CvRateData data;
     private String message;
+    @JsonProperty("error_code")
+    private String errorCode;
 
     @Data
     @Builder

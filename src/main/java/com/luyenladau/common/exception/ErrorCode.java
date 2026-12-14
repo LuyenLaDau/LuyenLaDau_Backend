@@ -80,6 +80,8 @@ public enum ErrorCode {
     AI_UNAVAILABLE(3005, "AI service unavailable. No score has been generated. Please retry", HttpStatus.SERVICE_UNAVAILABLE),
     INSUFFICIENT_INTERVIEW_DATA(3006, "Answer at least one question before requesting a score", HttpStatus.UNPROCESSABLE_ENTITY),
     CV_EVALUATION_NOT_FOUND(3007, "CV evaluation not found", HttpStatus.NOT_FOUND),
+    CV_INVALID_DOCUMENT(3008, "File CV không phải PDF/DOCX hợp lệ. Vui lòng kiểm tra file hoặc xuất lại từ bản gốc.", HttpStatus.UNPROCESSABLE_ENTITY),
+    CV_TEXT_UNREADABLE(3009, "CV không có đủ văn bản đọc được. Vui lòng dùng PDF có thể chọn/sao chép chữ hoặc file DOCX.", HttpStatus.UNPROCESSABLE_ENTITY),
     TRIAL_ALREADY_USED(3010, "Bạn đã sử dụng lượt dùng thử này.", HttpStatus.CONFLICT),
     TRIAL_REQUEST_CONFLICT(3011, "Yêu cầu dùng thử không khớp với nội dung đã gửi trước đó.", HttpStatus.CONFLICT),
     TRIAL_EXPIRED(3012, "Phiên dùng thử đã hết hạn.", HttpStatus.GONE),

@@ -287,7 +287,7 @@ public class DockerExecutionEngine implements ExecutionEngine {
     // Output Truncation
     // ──────────────────────────────────────────────────────────────────────
 
-    private String truncateOutput(String output) {
+    String truncateOutput(String output) {
         if (output == null) return "";
         if (output.length() > config.getMaxOutputBytes()) {
             return output.substring(0, config.getMaxOutputBytes())

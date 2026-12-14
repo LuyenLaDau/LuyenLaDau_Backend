@@ -29,40 +29,14 @@ public class AuthController {
     private static final String REFRESH_COOKIE = "lld_refresh_token";
     private static final String ACCESS_COOKIE = "lld_access_token";
     private final AuthService authService;
-    @Value("${jwt.refresh-token-expiration-ms}") private long refreshTokenExpirationMs;
+    private final SessionResponseFactory sessions;
     @Value("${app.cors.allowed-origins}") private String allowedOrigins;
     @Value("${app.auth.refresh-cookie-path:/auth}") private String refreshCookiePath;
     @Value("${app.auth.refresh-cookie-secure:false}") private boolean secureRefreshCookie;
-    @Value("${jwt.access-token-expiration-ms}") private long accessTokenExpirationMs;
-
-    private ResponseCookie accessCookie(String token, boolean secure) {
-        return ResponseCookie.from(ACCESS_COOKIE, token).httpOnly(true).secure(secure)
-                .sameSite("Strict").path("/")
-                .maxAge(java.time.Duration.ofMillis(accessTokenExpirationMs)).build();
-    }
-
-    private ResponseCookie refreshCookie(String token, boolean secure) {
-        return ResponseCookie.from(REFRESH_COOKIE, token).httpOnly(true).secure(secure)
-                .sameSite("Strict").path(refreshCookiePath)
-                .maxAge(java.time.Duration.ofMillis(refreshTokenExpirationMs)).build();
-    }
 
     private ResponseCookie clearCookie(String path, boolean secure) {
         return ResponseCookie.from(REFRESH_COOKIE, "").httpOnly(true).secure(secure)
                 .sameSite("Strict").path(path).maxAge(0).build();
-    }
-
-    private ResponseEntity<ApiResponse<AuthResponse>> session(AuthResponse response, String message, HttpServletRequest request) {
-        String refreshToken = response.getRefreshToken();
-        String accessToken = response.getAccessToken();
-        response.setRefreshToken(null);
-        response.setAccessToken(null);
-        boolean secure = secureRefreshCookie || request.isSecure();
-        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").header(HttpHeaders.SET_COOKIE,
-                        clearCookie("/", secureRefreshCookie || request.isSecure()).toString(),
-                        refreshCookie(refreshToken, secure).toString(),
-                        accessCookie(accessToken, secure).toString())
-                .body(ApiResponse.<AuthResponse>builder().message(message).result(response).build());
     }
 
     private void requireAllowedOrigin(HttpServletRequest request) {
@@ -90,20 +64,20 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         AuthResponse authResponse = authService.login(request);
-        return session(authResponse, "Login successful", httpRequest);
+        return sessions.create(authResponse, "Login successful", httpRequest);
     }
 
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(
             @CookieValue(name = REFRESH_COOKIE, required = false) String token, HttpServletRequest request) {
         requireAllowedOrigin(request);
-        return session(authService.refreshToken(cookieRequest(token)), "Token refreshed successfully", request);
+        return sessions.create(authService.refreshToken(cookieRequest(token)), "Token refreshed successfully", request);
     }
 
     @PostMapping("/google")
     public ResponseEntity<ApiResponse<AuthResponse>> googleLogin(@Valid @RequestBody GoogleLoginRequest request, HttpServletRequest httpRequest) {
         AuthResponse authResponse = authService.googleLogin(request);
-        return session(authResponse, "Google login successful", httpRequest);
+        return sessions.create(authResponse, "Google login successful", httpRequest);
     }
 
     @PostMapping("/logout")

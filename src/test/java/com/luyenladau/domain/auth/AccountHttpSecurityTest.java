@@ -3,6 +3,7 @@ package com.luyenladau.domain.auth;
 import com.luyenladau.config.*;
 import com.luyenladau.domain.auth.controller.AccountController;
 import com.luyenladau.domain.auth.controller.AuthController;
+import com.luyenladau.domain.auth.controller.SessionResponseFactory;
 import com.luyenladau.domain.auth.service.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.hamcrest.Matchers.containsString;
 
 @WebMvcTest(value={AccountController.class, AuthController.class}, properties={"debug=false", "logging.level.root=WARN"})
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class})
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtAuthenticationEntryPoint.class, SessionResponseFactory.class})
 class AccountHttpSecurityTest {
     @org.springframework.boot.test.mock.mockito.MockBean com.luyenladau.config.RedisRateLimiter rateLimiter;
 
@@ -64,6 +65,53 @@ class AccountHttpSecurityTest {
                 .andExpect(jsonPath("$.result.accessToken").doesNotExist())
                 .andExpect(jsonPath("$.result.refreshToken").doesNotExist());
         verify(auth).refreshToken(argThat(request -> "old-refresh".equals(request.getRefreshToken())));
+    }
+    @Test void firstGooglePasswordSetupReplacesSessionCookiesAndKeepsAccountAndRefreshAccessible() throws Exception {
+        var user = org.springframework.security.core.userdetails.User.withUsername("owner@example.test")
+                .password("unused").roles("USER").build();
+        for (String token : new String[]{"google-access", "renewed-access"}) {
+            when(jwt.validateToken(token)).thenReturn(true);
+            when(jwt.extractUsername(token)).thenReturn("owner@example.test");
+            when(jwt.isTokenValid(token, user)).thenReturn(true);
+        }
+        when(details.loadUserByUsername("owner@example.test")).thenReturn(user);
+        when(current.requireId()).thenReturn(42L);
+        when(accounts.changePassword(eq(42L), any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .userId(42L).hasPassword(true).googleLinked(true).authProvider("BOTH")
+                .accessToken("renewed-access").refreshToken("renewed-refresh").build());
+        var response = mvc.perform(post("/account/password").secure(true)
+                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .cookie(new MockCookie("lld_access_token", "google-access"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"newPassword\":\"NewPassword123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.result.hasPassword").value(true))
+                .andExpect(jsonPath("$.result.googleLinked").value(true))
+                .andExpect(jsonPath("$.result.authProvider").value("BOTH"))
+                .andExpect(jsonPath("$.result.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.result.refreshToken").doesNotExist())
+                .andReturn().getResponse();
+        var access = response.getCookie("lld_access_token");
+        org.junit.jupiter.api.Assertions.assertNotNull(access);
+        org.junit.jupiter.api.Assertions.assertEquals("renewed-access", access.getValue());
+        org.junit.jupiter.api.Assertions.assertTrue(access.isHttpOnly());
+        org.junit.jupiter.api.Assertions.assertTrue(access.getSecure());
+        org.junit.jupiter.api.Assertions.assertEquals("/", access.getPath());
+        org.junit.jupiter.api.Assertions.assertEquals("Strict", access.getAttribute("SameSite"));
+        // The root-path refresh cookie is cleared before the scoped cookie is set.
+        var refresh = java.util.Arrays.stream(response.getCookies())
+                .filter(cookie -> "lld_refresh_token".equals(cookie.getName()) && "/auth".equals(cookie.getPath()))
+                .findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals("renewed-refresh", refresh.getValue());
+        org.junit.jupiter.api.Assertions.assertTrue(refresh.isHttpOnly());
+        org.junit.jupiter.api.Assertions.assertTrue(refresh.getSecure());
+        org.junit.jupiter.api.Assertions.assertTrue(refresh.getMaxAge() > 0);
+        mvc.perform(get("/account").cookie(access)).andExpect(status().isOk());
+        when(auth.refreshToken(any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .userId(42L).accessToken("next-access").refreshToken("next-refresh").build());
+        mvc.perform(post("/auth/refresh").header(HttpHeaders.ORIGIN, "http://localhost:5173").cookie(refresh))
+                .andExpect(status().isOk());
+        verify(auth).refreshToken(argThat(request -> "renewed-refresh".equals(request.getRefreshToken())));
     }
     @Test void cookieAuthenticatedWritesRequireAllowedOrigin() throws Exception {
         mvc.perform(post("/account/profile").cookie(new MockCookie("lld_access_token", "access-token"))
@@ -134,9 +182,19 @@ class AccountHttpSecurityTest {
     @Test @WithMockUser(username="owner@example.test")
     void ownershipComesFromAuthenticatedUserAndBodyCannotChooseAnotherUser() throws Exception {
         when(current.requireId()).thenReturn(42L);
+        when(accounts.changePassword(eq(42L), any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .userId(42L).accessToken("renewed-access").refreshToken("renewed-refresh").build());
         mvc.perform(post("/account/password").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userId\":99,\"currentPassword\":\"OldPassword1!\",\"newPassword\":\"NewPassword2!\"}")).andExpect(status().isOk());
         verify(accounts).changePassword(eq(42L), any());
+    }
+    @Test @WithMockUser(username="owner@example.test")
+    void logoutAllOnlyRevokesTheAuthenticatedAccountEvenWhenTheBodySuppliesAnotherUser() throws Exception {
+        when(current.requireId()).thenReturn(42L);
+        mvc.perform(post("/account/logout-all").contentType(MediaType.APPLICATION_JSON).content("{\"userId\":99}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.message").value("Đã đăng xuất tất cả các phiên."));
+        verify(accounts).logoutAll(42L);
+        verify(accounts, never()).logoutAll(99L);
     }
     @Test void rejectedRequestsReturnRetryAfterAndNeverReachAccountService() throws Exception {
         when(rateLimiter.check(eq("mail"), anyString(), eq(10), any())).thenReturn(1201L);
@@ -190,6 +248,8 @@ class AccountHttpSecurityTest {
     @Test @WithMockUser(username="owner@example.test")
     void authenticatedPasswordSetupAcceptsOnlyANewStrongPasswordAndTakesOwnerFromTheSession() throws Exception {
         when(current.requireId()).thenReturn(42L);
+        when(accounts.changePassword(eq(42L), any())).thenReturn(com.luyenladau.common.dto.resposne.auth.AuthResponse.builder()
+                .userId(42L).accessToken("renewed-access").refreshToken("renewed-refresh").build());
         mvc.perform(post("/account/password").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"userId\":99,\"newPassword\":\"weak\"}")).andExpect(status().isBadRequest());
         verify(accounts, never()).changePassword(anyLong(), any());
