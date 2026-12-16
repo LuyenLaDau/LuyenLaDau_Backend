@@ -288,13 +288,26 @@ public class DockerExecutionEngine implements ExecutionEngine {
     // ──────────────────────────────────────────────────────────────────────
 
     String truncateOutput(String output) {
-        if (output == null) return "";
-        if (output.length() > config.getMaxOutputBytes()) {
-            return output.substring(0, config.getMaxOutputBytes())
-                    + "\n\n--- OUTPUT TRUNCATED (exceeded "
-                    + config.getMaxOutputBytes() + " bytes) ---";
+        if (output == null || output.isEmpty()) return "";
+        int maxBytes = Math.max(0, config.getMaxOutputBytes());
+        if (output.getBytes(StandardCharsets.UTF_8).length <= maxBytes) {
+            return output;
         }
-        return output;
+        int usedBytes = 0;
+        int endIndex = 0;
+        while (endIndex < output.length()) {
+            int codePoint = output.codePointAt(endIndex);
+            int charCount = Character.charCount(codePoint);
+            int cpBytes = codePoint <= 0x7F ? 1
+                    : codePoint <= 0x7FF ? 2
+                    : codePoint <= 0xFFFF ? 3 : 4;
+            if (usedBytes + cpBytes > maxBytes) {
+                break;
+            }
+            usedBytes += cpBytes;
+            endIndex += charCount;
+        }
+        return output.substring(0, endIndex);
     }
 
     // ──────────────────────────────────────────────────────────────────────
